@@ -257,3 +257,12 @@ no release on `minimatch` 11 yet. The project has no JSX today, so the plugin ch
 it beats carrying a version override. It was a development tool and never shipped to the site.
 **Meanwhile.** Accessibility is still covered by axe in the Playwright suite (every page, three
 widths) and by `tests/security/source-scan.test.ts`.
+
+## ADR-0020 · `@types/node` follows the Node version we run (2026-11-29)
+
+**Decision.** `@types/node` stays on the major version that matches `.nvmrc` (Node 24 LTS).
+Dependabot ignores its major updates; minor and patch updates still arrive.
+**Why.** Types for a newer Node would let code use APIs that the runtime (Node 24 in CI and local
+tooling) does not have, and the compiler would not catch it. Dependabot's first PR proposed 24 to 26
+and was closed for this reason.
+**Revisit** when `.nvmrc` moves to the next Node LTS: bump `@types/node` in the same change.
