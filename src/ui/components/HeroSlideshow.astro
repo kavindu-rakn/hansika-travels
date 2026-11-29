@@ -1,0 +1,263 @@
+---
+import { brand } from '../../../brand.config';
+import { heroSlides } from '../content/hero-slides';
+import { siteCopy } from '../content/site-copy';
+import { coastScene, sigiriyaScene, trainScene } from '../illustrations/scenes';
+import SvgScene from './SvgScene.astro';
+
+const copy = siteCopy.hero;
+const scenes = { train: trainScene(), coast: coastScene(), sigiriya: sigiriyaScene() };
+const total = heroSlides.length;
+const first = heroSlides[0];
+---
+
+<section class="hero" aria-labelledby="hero-heading">
+  <div
+    class="photo"
+    data-slideshow
+    role="region"
+    aria-roledescription="carousel"
+    aria-label={copy.photosLabel}
+  >
+    {heroSlides.map((slide, i) => (
+      <figure
+        class:list={['slide', { 'is-on': i === 0 }]}
+        data-slide
+        data-caption={slide.caption}
+        data-credit={slide.credit}
+        role="group"
+        aria-roledescription="slide"
+        aria-label={copy.slideLabel(i + 1, total, slide.caption)}
+        inert={i === 0 ? undefined : true}
+      >
+        <SvgScene scene={scenes[slide.scene]} label={slide.alt} />
+      </figure>
+    ))}
+    <p class="caption" data-slide-caption aria-live="off">
+      <span data-slide-caption-text>{first?.caption}</span>
+      <span class="credit" data-slide-credit>
+        {first?.credit}
+      </span>
+    </p>
+    <div class="controls" data-slide-controls role="group" aria-label={copy.controlsLabel} hidden>
+      <button type="button" class="control" data-slide-prev aria-label={copy.previous}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M10 3 5 8l5 5"></path>
+        </svg>
+      </button>
+      {heroSlides.map((slide, i) => (
+        <button
+          type="button"
+          class="dot"
+          data-slide-dot
+          aria-label={copy.showPhoto(i + 1, total, slide.caption)}
+          aria-current={i === 0 ? 'true' : 'false'}
+        />
+      ))}
+      <button type="button" class="control" data-slide-next aria-label={copy.next}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m6 3 5 5-5 5"></path>
+        </svg>
+      </button>
+      <button type="button" class="control" data-slide-toggle aria-label={copy.pause}>
+        <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M5 3v10M11 3v10"></path>
+        </svg>
+        <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true">
+          <path class="solid" d="M5 3.2v9.6L13 8z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="kicker">{copy.kicker}</p>
+    <h1 id="hero-heading">{brand.tagline}</h1>
+    <a class="btn btn-primary" href="#plan">
+      {copy.action}
+    </a>
+  </div>
+</section>
+
+<script>
+  import { initSlideshows } from '../scripts/slideshow';
+
+  initSlideshows();
+</script>
+
+<style>
+  .hero {
+    position: relative;
+  }
+
+  .photo {
+    position: relative;
+    height: clamp(17rem, 64vw, 30rem);
+    overflow: hidden;
+    background: var(--color-deep-blue);
+    touch-action: pan-y;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+
+  .slide.is-on {
+    opacity: 1;
+  }
+
+  .slide :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .caption {
+    position: absolute;
+    left: 1rem;
+    top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
+    max-width: calc(100% - 2rem);
+    padding: 0.4rem 0.75rem;
+    border-radius: 0.35rem;
+    background: var(--color-surface);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .credit {
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+
+  .controls {
+    position: absolute;
+    right: 1rem;
+    bottom: 3.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: var(--color-surface);
+    box-shadow: 0 0.4rem 1.2rem -0.5rem rgb(21 33 43 / 0.45);
+  }
+
+  .controls[hidden] {
+    display: none;
+  }
+
+  .control,
+  .dot {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-fg);
+    cursor: pointer;
+  }
+
+  .control:hover,
+  .dot:hover {
+    background: var(--color-sea);
+  }
+
+  .control svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .control svg .solid {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .dot {
+    width: 1.9rem;
+  }
+
+  .dot::before {
+    content: '';
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    border: 2px solid var(--color-fg);
+  }
+
+  .dot[aria-current='true']::before {
+    background: var(--color-fg);
+  }
+
+  [data-state='playing'] .icon-play,
+  [data-state='paused'] .icon-pause {
+    display: none;
+  }
+
+  .panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    margin: -2.75rem 1rem 0;
+    padding: 1.4rem 1.4rem 1.6rem;
+    border-radius: 0.6rem;
+    background: var(--color-paper);
+    box-shadow: 0 1rem 2.5rem -1.5rem rgb(21 33 43 / 0.55);
+  }
+
+  .kicker {
+    font-weight: 700;
+    color: var(--color-blue);
+  }
+
+  h1 {
+    font-size: clamp(2.2rem, 7vw, 3.7rem);
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+
+  @media (min-width: 64rem) {
+    .photo {
+      height: clamp(32rem, 78vh, 46rem);
+    }
+
+    .caption {
+      left: auto;
+      top: auto;
+      right: 1.5rem;
+      bottom: 5.25rem;
+    }
+
+    .controls {
+      right: 1.5rem;
+      bottom: 1.5rem;
+    }
+
+    .panel {
+      position: absolute;
+      left: max(1.5rem, calc((100% - 76rem) / 2 + 1.5rem));
+      bottom: 2.5rem;
+      width: min(36rem, 46%);
+      margin: 0;
+      padding: 2.2rem 2.4rem 2.4rem;
+    }
+  }
+</style>

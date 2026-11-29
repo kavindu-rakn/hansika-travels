@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["integrations/*.ts", "scripts/*.ts"],
+  "project": [
+    "src/**/*.{ts,tsx,astro,css}",
+    "integrations/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "brand.config.ts"
+  ]
+}

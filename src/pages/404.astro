@@ -1,0 +1,24 @@
+---
+import { loadAppEnv } from '../server/runtime';
+import { siteCopy } from '../ui/content/site-copy';
+import BaseLayout from '../ui/layouts/BaseLayout.astro';
+
+const { demoMode } = loadAppEnv();
+const copy = siteCopy.notFound;
+---
+
+<BaseLayout title={copy.title} description={copy.body} demoMode={demoMode} indexable={false}>
+  <main
+    id="main"
+    class="mx-auto flex min-h-[70dvh] max-w-2xl flex-col justify-center gap-6 px-4 py-16 sm:px-6"
+  >
+    <p class="font-bold text-blue">Page not found</p>
+    <h1 class="text-4xl leading-tight font-bold tracking-tight sm:text-6xl">{copy.heading}</h1>
+    <p class="max-w-prose text-lg text-muted">{copy.body}</p>
+    <p>
+      <a class="btn btn-primary" href="/">
+        {copy.backLink}
+      </a>
+    </p>
+  </main>
+</BaseLayout>

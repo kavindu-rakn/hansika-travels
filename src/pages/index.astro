@@ -1,0 +1,16 @@
+---
+import { loadAppEnv } from '../server/runtime';
+import HeroSlideshow from '../ui/components/HeroSlideshow.astro';
+import TripPlanner from '../ui/components/TripPlanner.astro';
+import { siteCopy } from '../ui/content/site-copy';
+import BaseLayout from '../ui/layouts/BaseLayout.astro';
+
+const { demoMode } = loadAppEnv();
+---
+
+<BaseLayout description={siteCopy.meta.description} demoMode={demoMode}>
+  <main id="main">
+    <HeroSlideshow />
+    <TripPlanner />
+  </main>
+</BaseLayout>

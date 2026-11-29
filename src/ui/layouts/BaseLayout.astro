@@ -1,0 +1,44 @@
+---
+import '@fontsource/instrument-serif/latin-400.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import 'virtual:brand-tokens.css';
+import '../styles/global.css';
+import { brand } from '../../../brand.config';
+import DemoNotice from '../components/DemoNotice.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { siteCopy } from '../content/site-copy';
+
+interface Props {
+  /** Page title. The brand name is appended. Omit on the home page. */
+  title?: string;
+  description: string;
+  demoMode: boolean;
+  indexable?: boolean;
+}
+
+const { title, description, demoMode, indexable = true } = Astro.props;
+const fullTitle = title === undefined ? brand.name : `${title} · ${brand.name}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {!indexable && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content={brand.palette.paper} />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      {siteCopy.skipLink}
+    </a>
+    {demoMode && <DemoNotice />}
+    <SiteHeader />
+    <slot />
+  </body>
+</html>

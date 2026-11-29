@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The Astro adapter fills in `main` and the static `assets` directory at build time.
+  "name": "hansika-travels",
+  // Must not be later than the bundled workerd release supports. Bump deliberately.
+  "compatibility_date": "2026-11-20",
+  // Needed later by Better Auth (AsyncLocalStorage). Keep the list minimal.
+  "compatibility_flags": ["nodejs_compat"],
+  // Workers Logs, so structured JSON logs are searchable in the dashboard.
+  "observability": { "enabled": true },
+  // Plain, non-secret configuration. Secrets go through `wrangler secret put` (AGENTS.md §11.8).
+  // The owner's private fork sets DEMO_MODE to "false".
+  "vars": {
+    "DEMO_MODE": "true",
+    "LOG_LEVEL": "info",
+  },
+  // D1 (DB) and R2 (MEDIA) bindings are added with the first vertical slice,
+  // after `wrangler login` and `wrangler d1 create`.
+}

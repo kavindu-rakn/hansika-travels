@@ -1,0 +1,61 @@
+{
+  "name": "hansika-travels",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Website and admin for a small Sri Lankan travel agency. Public demo repo.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "wrangler types && astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "deploy": "astro build && wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "typecheck": "wrangler types && astro sync && astro check",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "arch": "depcruise src brand.config.ts --config .dependency-cruiser.cjs",
+    "knip": "knip",
+    "placeholders": "node scripts/list-placeholders.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm arch && pnpm knip && pnpm test:coverage && pnpm build"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.9",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.13",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "^4.1.12",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-jsx-a11y-x": "^0.2.0",
+    "eslint-plugin-security": "^4.2.1",
+    "fast-check": "^4.11.0",
+    "globals": "^17.14.0",
+    "knip": "^6.48.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.168.0"
+  }
+}

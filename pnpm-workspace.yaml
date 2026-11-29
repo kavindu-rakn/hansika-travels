@@ -1,0 +1,25 @@
+# pnpm 11 reads project settings from this file. This is a single-package repo,
+# so there is no `packages` field. See AGENTS.md §11.9 and docs/DECISIONS.md ADR-0004.
+
+# Refuse versions published less than 3 days ago (unit: minutes).
+# Most malicious releases are caught and pulled within that window.
+minimumReleaseAge: 4320
+
+# Fail the install if a dependency wants to run a build script that is not reviewed below.
+strictDepBuilds: true
+
+# Transitive dependencies must come from the registry, never git or tarball URLs.
+blockExoticSubdeps: true
+
+# Fail if a package's publishing trust level drops compared with earlier releases.
+trustPolicy: no-downgrade
+
+# Fail the install on an unsupported Node version.
+engineStrict: true
+
+# Dependencies allowed to run install scripts. Review before adding anything here.
+allowBuilds:
+  # Downloads its platform binary. Needed by Vite, Astro and wrangler.
+  esbuild: true
+  # Downloads Cloudflare's local Workers runtime. Needed by `astro dev` and wrangler.
+  workerd: true

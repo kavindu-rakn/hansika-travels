@@ -1,0 +1,233 @@
+---
+import { siteCopy } from '../content/site-copy';
+import { PLACES } from '../map/places';
+import IslandMap from './IslandMap.astro';
+
+const copy = siteCopy.planner;
+---
+
+<section id="plan" class="planner paper-grain" aria-labelledby="plan-heading" data-trip-planner>
+  <div class="inner">
+    <header class="intro">
+      <p class="kicker">{copy.kicker}</p>
+      <h2 id="plan-heading">{copy.heading}</h2>
+      <p class="lede">{copy.intro}</p>
+    </header>
+
+    <div class="map">
+      <IslandMap />
+      <p class="hint">{copy.mapHint}</p>
+    </div>
+
+    <div class="panel">
+      <fieldset>
+        <legend>{copy.placesLegend}</legend>
+        <div class="places">
+          {PLACES.map((place) => (
+            <label class="place">
+              <input type="checkbox" name="place" value={place.id} />
+              <span>{place.name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <noscript>
+        <p class="note">{copy.noScript}</p>
+      </noscript>
+      <div class="actions" data-needs-script hidden>
+        <button type="button" class="btn btn-primary" data-draw disabled>
+          {copy.draw}
+        </button>
+        <p class="help" data-draw-help aria-live="polite">
+          {copy.needTwo}
+        </p>
+      </div>
+
+      <div class="result" data-route-result hidden>
+        <ol class="order" data-route-order aria-label={copy.orderLabel}></ol>
+        <p>{copy.sketchNote}</p>
+        <p class="next">{copy.nextStep}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initTripPlanner } from '../scripts/trip-planner';
+
+  initTripPlanner();
+</script>
+
+<style>
+  .planner {
+    padding-block: clamp(3rem, 8vw, 6rem);
+  }
+
+  .inner {
+    display: grid;
+    gap: 2rem 3rem;
+    width: 100%;
+    max-width: 76rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 40rem;
+  }
+
+  .kicker {
+    font-weight: 700;
+    color: var(--color-blue);
+  }
+
+  h2 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+
+  .lede {
+    font-size: 1.15rem;
+    color: var(--color-muted);
+  }
+
+  .map {
+    width: 100%;
+    max-width: 30rem;
+    justify-self: center;
+  }
+
+  .hint {
+    margin-top: 0.5rem;
+    font-size: 0.95rem;
+    color: var(--color-muted);
+    text-align: center;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
+  legend {
+    padding: 0;
+    margin-bottom: 0.5rem;
+    font-weight: 700;
+  }
+
+  .places {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0 0.75rem;
+  }
+
+  .place {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  .place input {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    flex: none;
+    accent-color: var(--color-blue);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+
+  .actions[hidden],
+  .result[hidden] {
+    display: none;
+  }
+
+  .help,
+  .note,
+  .next {
+    color: var(--color-muted);
+  }
+
+  .result {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid rgb(21 33 43 / 0.13);
+  }
+
+  .order {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.5rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    font-weight: 700;
+  }
+
+  .order :global(li) {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .order :global(li + li)::before {
+    content: '';
+    width: 0.9rem;
+    height: 2px;
+    margin-right: 0.15rem;
+    border-radius: 2px;
+    background: var(--color-route);
+  }
+
+  .order :global(.n) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.45rem;
+    height: 1.45rem;
+    border-radius: 50%;
+    background: var(--color-route);
+    color: var(--color-surface);
+    font-size: 0.8rem;
+  }
+
+  .order :global(.end) {
+    color: var(--color-muted);
+    font-weight: 600;
+  }
+
+  @media (min-width: 56rem) {
+    .inner {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      padding-inline: 1.5rem;
+    }
+
+    .intro {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

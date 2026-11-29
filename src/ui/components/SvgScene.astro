@@ -1,0 +1,62 @@
+---
+import type { Scene, SceneShape } from '../illustrations/scene-kit';
+
+interface Props {
+  scene: Scene;
+  /** Text alternative. Pass an empty string when the scene is decorative. */
+  label: string;
+}
+
+const { scene, label } = Astro.props;
+const ref = (name: string): string => `${scene.id}-${name}`;
+
+/** SVG attributes for a shape, leaving out anything the shape does not set. */
+const attributesOf = (shape: SceneShape) => ({
+  fill: shape.fill ?? 'none',
+  ...(shape.stroke === undefined ? {} : { stroke: shape.stroke }),
+  ...(shape.strokeWidth === undefined ? {} : { 'stroke-width': shape.strokeWidth }),
+  ...(shape.opacity === undefined ? {} : { opacity: shape.opacity }),
+  ...(shape.evenOdd === true ? { 'fill-rule': 'evenodd' as const } : {}),
+  ...(shape.round === true
+    ? { 'stroke-linecap': 'round' as const, 'stroke-linejoin': 'round' as const }
+    : {}),
+  ...(shape.dash === undefined ? {} : { 'stroke-dasharray': shape.dash }),
+  ...(shape.transform === undefined ? {} : { transform: shape.transform }),
+});
+---
+
+<svg
+  viewBox="0 0 600 400"
+  preserveAspectRatio="xMidYMid slice"
+  role={label === '' ? undefined : 'img'}
+  aria-label={label === '' ? undefined : label}
+  aria-hidden={label === '' ? 'true' : undefined}
+  focusable="false"
+>
+  <defs>
+    <linearGradient id={ref('sky')} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color={scene.gradient.from}></stop>
+      <stop offset={scene.gradient.toOffset} stop-color={scene.gradient.to}></stop>
+    </linearGradient>
+    {scene.symbols.map((symbol) => (
+      <path id={ref(symbol.id)} d={symbol.d}></path>
+    ))}
+    {scene.clips.map((clip) => (
+      <clipPath id={ref(clip.id)} clipPathUnits="userSpaceOnUse">
+        <path d={clip.d} />
+      </clipPath>
+    ))}
+  </defs>
+  <rect width="600" height="400" fill={`url(#${ref('sky')})`}></rect>
+  {scene.shapes.map((shape) => {
+    const common = attributesOf(shape);
+    const drawn =
+      shape.use === undefined ? (
+        <path d={shape.d ?? ''} {...common} />
+      ) : (
+        <use href={`#${ref(shape.use)}`} {...common} />
+      );
+    // The clip sits on a wrapper so it stays put while the shape itself is moved.
+    return shape.clip === undefined ? drawn : <g clip-path={`url(#${ref(shape.clip)})`}>{drawn}</g>;
+  })}
+</svg>

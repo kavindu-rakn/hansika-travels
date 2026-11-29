@@ -1,0 +1,5 @@
+# Local secrets for `pnpm dev`. Copy to .dev.vars. Never commit .dev.vars (AGENTS.md §2.8).
+# Production secrets are set with `wrangler secret put <NAME>`.
+# Nothing is required yet. Turnstile and auth secrets arrive in later phases, for example:
+
+# TURNSTILE_SECRET_KEY=

@@ -1,0 +1,38 @@
+# Grouped, reviewed updates (AGENTS.md §11.9). Never auto-merge major bumps.
+version: 2
+updates:
+  - package-ecosystem: npm # covers pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Same idea as pnpm's minimumReleaseAge: let brand-new releases settle first.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    groups:
+      production-minor-and-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-minor-and-patch:
+        dependency-type: development
+        update-types: [minor, patch]
+    # Held back on purpose; see docs/DECISIONS.md ADR-0002 and ADR-0003.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: vitest
+        update-types: [version-update:semver-major]
+      - dependency-name: '@vitest/*'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ['*']
