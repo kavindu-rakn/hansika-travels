@@ -27,7 +27,8 @@ export function validDraft(overrides: Partial<EnquiryDraft> = {}): EnquiryDraft 
 /** The JSON a browser sends to POST /api/enquiries for `validDraft()`. */
 export function validRequestBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    idempotencyKey: '7d9f1c4e-2b3a-4c5d-8e6f-0a1b2c3d4e5f',
+    // Obviously fake on purpose: random-looking values next to "key" trip secret scanners.
+    idempotencyKey: '00000000-0000-4000-8000-000000000001',
     humanToken: 'XXXX.DUMMY.TOKEN.XXXX',
     website: '',
     fillMs: 45_000,

@@ -318,3 +318,25 @@ the real database (`wrangler login`, then `wrangler d1 create hansika-travels`; 
 these). The Turnstile site key defaults to Cloudflare's test key. The privacy text is demo copy.
 **Not done yet.** The Workers Rate Limiting binding as a cheap first filter (with the first deploy);
 the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a real number, §2.5).
+
+## ADR-0022 · Security scanner exceptions are narrow and written down (2026-11-29)
+
+**Decision.** Two exceptions, each scoped to one thing and recorded where the tool reads it:
+
+- **pnpm override for esbuild under drizzle-kit.** `drizzle-kit` 0.31.11 (latest stable) still uses
+  the deprecated `@esbuild-kit/esm-loader`, whose `core-utils` pins `esbuild` 0.18.20
+  (GHSA-67mh-4wv8-2f99, moderate: a website can read responses from esbuild's development server,
+  fixed in 0.25.0). `pnpm-workspace.yaml` overrides only `@esbuild-kit/core-utils>esbuild` to the
+  patched `^0.25.12` that drizzle-kit already uses. Checked: `pnpm db:generate` still loads the
+  TypeScript config and schema, and `pnpm audit` is clean.
+- **gitleaks allowlist for one fake UUID.** The fixture idempotency key in the first slice 1b commit
+  matched `generic-api-key` (a random-looking value next to the word "key"). The fixture now uses
+  `00000000-0000-4000-8000-000000000001`, and `.gitleaks.toml` allow-lists only the old literal so
+  that commit passes under any merge method. A fingerprint in `.gitleaksignore` would not survive a
+  rebase merge. History was not rewritten.
+
+**Why.** Suppressing a whole advisory, rule or path would hide future findings. An override that
+removes the vulnerable version, and an allowlist of one exact value, hide nothing else.
+**Revisit.** Remove the override when a stable drizzle-kit drops `@esbuild-kit` (1.0 is in release
+candidates). Switch `.gitleaks.toml` to `[[allowlists]]` when gitleaks-action runs gitleaks 8.25 or
+newer.
