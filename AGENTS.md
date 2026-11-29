@@ -259,7 +259,7 @@ An endpoint does exactly this: parse (Zod) → authenticate → authorise → ca
 
 ### 10.4 Quality gates (all enforced in CI)
 - **TypeScript:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`. No `any`. No `as` casts without a justification comment. `unknown` at boundaries.
-- **ESLint:** typescript-eslint `strictTypeChecked` and `stylisticTypeChecked`, `jsx-a11y`, security rules (evaluate `eslint-plugin-security` for noise), a `complexity` cap (around 10), and `no-restricted-syntax` / `no-restricted-imports` banning `dangerouslySetInnerHTML`, `set:html`, string-built SQL, and layer violations. Prettier for formatting.
+- **ESLint:** typescript-eslint `strictTypeChecked` and `stylisticTypeChecked`, `jsx-a11y` (from the first React island on; ADR-0019), security rules (evaluate `eslint-plugin-security` for noise), a `complexity` cap (around 10), and `no-restricted-syntax` / `no-restricted-imports` banning `dangerouslySetInnerHTML`, `set:html`, string-built SQL, and layer violations. Prettier for formatting.
 - **Architecture and hygiene:** dependency-cruiser for layers and cycles, `knip` for dead code and unused dependencies, `size-limit` for bundle budgets.
 - **Tests:**
   - Domain and application: unit tests with enforced coverage thresholds (around 90% lines and branches).
