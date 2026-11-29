@@ -27,7 +27,7 @@ source of truth; this table is for humans):
 | @playwright/test / @axe-core/playwright | 1.65.1 / 4.14.1  |                                                                   |
 | eslint / typescript-eslint              | 10.15.0 / 8.74.0 | `strictTypeChecked` + `stylisticTypeChecked`                      |
 | eslint-plugin-security                  | 4.2.1            | `detect-object-injection` off (noise)                             |
-| eslint-plugin-jsx-a11y-x                | 0.2.0            | ESLint 10-compatible fork of jsx-a11y                             |
+| eslint-plugin-jsx-a11y-x                | (removed)        | Removed until React arrives (ADR-0019)                            |
 | dependency-cruiser                      | 18.9.0           | Layer rules, no cycles                                            |
 | knip                                    | 6.48.0           | Dead code and unused dependencies                                 |
 | prettier / prettier-plugin-astro        | 3.10.1 / 1.1.2   |                                                                   |
@@ -246,3 +246,14 @@ hash-only: no inline styles or scripts are added.
 **Not done yet.** The enquiry step (dates, party, contact), D1, Turnstile, rate limiting and the
 ticket confirmation are slice 1b. Real photos and the Natural Earth outline need the builder's OK to
 download (both are marked `PLACEHOLDER`). Navigation links join the header as their pages arrive.
+
+## ADR-0019 · JSX accessibility linting returns with React (2026-11-29)
+
+**Decision.** `eslint-plugin-jsx-a11y-x` is removed for now. It comes back, with its strict config,
+in the same change that adds the first React island and `.tsx` file.
+**Why.** OSV-Scanner flagged a medium-severity denial of service in `minimatch` 10.2.6
+(GHSA-g3hv-75wg-m249, fixed only in 11.0.1), which only this plugin pulled in, and the plugin has
+no release on `minimatch` 11 yet. The project has no JSX today, so the plugin checked nothing; dropping
+it beats carrying a version override. It was a development tool and never shipped to the site.
+**Meanwhile.** Accessibility is still covered by axe in the Playwright suite (every page, three
+widths) and by `tests/security/source-scan.test.ts`.

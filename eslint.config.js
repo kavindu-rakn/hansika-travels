@@ -1,7 +1,6 @@
 // @ts-check
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import security from 'eslint-plugin-security';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -96,10 +95,7 @@ export default defineConfig(
     },
   },
 
-  {
-    files: ['**/*.tsx', '**/*.jsx'],
-    ...jsxA11y.configs.strict,
-  },
+  // jsx-a11y (strict) comes back with the first React island and its first .tsx file (ADR-0019).
 
   {
     files: ['src/domain/**/*.ts'],
