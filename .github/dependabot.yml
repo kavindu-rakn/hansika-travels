@@ -17,8 +17,11 @@ updates:
       development-minor-and-patch:
         dependency-type: development
         update-types: [minor, patch]
-    # Held back on purpose; see docs/DECISIONS.md ADR-0002 and ADR-0003.
+    # Held back on purpose; see docs/DECISIONS.md ADR-0002, ADR-0003 and ADR-0020.
     ignore:
+      # Node types follow the Node version we run (.nvmrc, Node 24 LTS), not the newest Node.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
       - dependency-name: typescript
         update-types: [version-update:semver-major]
       - dependency-name: vitest
