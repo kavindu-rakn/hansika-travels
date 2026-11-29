@@ -4,7 +4,7 @@ import { defineConfig } from 'astro/config';
 import { brand } from './brand.config';
 import { brandTokens } from './integrations/brand-tokens';
 import { staticSecurityHeaders } from './integrations/static-security-headers';
-import { META_CSP_DIRECTIVES } from './src/interface/http/csp-policy';
+import { META_CSP_DIRECTIVES, SCRIPT_SOURCES } from './src/interface/http/csp-policy';
 
 // https://docs.astro.build/en/reference/configuration-reference/
 export default defineConfig({
@@ -29,6 +29,8 @@ export default defineConfig({
     csp: {
       algorithm: 'SHA-256',
       directives: [...META_CSP_DIRECTIVES],
+      // Turnstile's script is the only third-party script (the enquiry form's bot check).
+      scriptDirective: { resources: [...SCRIPT_SOURCES] },
     },
   },
 

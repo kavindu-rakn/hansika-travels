@@ -47,7 +47,11 @@ const copy = siteCopy.planner;
       <div class="result" data-route-result hidden>
         <ol class="order" data-route-order aria-label={copy.orderLabel}></ol>
         <p>{copy.sketchNote}</p>
-        <p class="next">{copy.nextStep}</p>
+        <p>
+          <a class="btn btn-secondary" href="#enquire">
+            {copy.nextStep}
+          </a>
+        </p>
       </div>
     </div>
   </div>
@@ -165,8 +169,7 @@ const copy = siteCopy.planner;
   }
 
   .help,
-  .note,
-  .next {
+  .note {
     color: var(--color-muted);
   }
 

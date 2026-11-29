@@ -1,0 +1,658 @@
+---
+import { brand } from '../../../brand.config';
+import { INTERESTS, LIMITS } from '../../domain/enquiry/enquiry';
+import { DATE_LIMITS } from '../../domain/enquiry/travel-dates';
+import { siteCopy } from '../content/site-copy';
+
+const copy = siteCopy.enquiry;
+// PLACEHOLDER: Cloudflare's published test site key (always passes) until the real key is set at
+// build time in PUBLIC_TURNSTILE_SITE_KEY. A test key only works with the test secret, so a
+// production Worker with the real secret refuses its tokens (fails closed).
+const siteKey: string = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA';
+const steps = 3;
+---
+
+<section id="enquire" class="enquiry" aria-labelledby="enquire-heading">
+  <div class="inner">
+    <header class="intro">
+      <p class="kicker">{copy.kicker}</p>
+      <h2 id="enquire-heading">{copy.heading}</h2>
+      <p class="lede">{copy.intro}</p>
+    </header>
+
+    <form
+      class="form"
+      data-enquiry-form
+      data-sitekey={siteKey}
+      data-email={brand.contact.email}
+      data-whatsapp={brand.contact.whatsappE164 ?? ''}
+      novalidate
+    >
+      <div class="places">
+        <p class="label">{copy.placesLabel}</p>
+        <p data-places-summary>{copy.noPlaces}</p>
+        <a href="#plan">{copy.changePlaces}</a>
+      </div>
+
+      <fieldset class="step" data-step="1">
+        <legend>
+          <span class="count">{copy.stepOf(1, steps)}</span>
+          {copy.when.legend}
+        </legend>
+        <div class="choices" role="radiogroup" aria-label={copy.when.legend}>
+          <label class="choice">
+            <input type="radio" name="dateKind" value="fixed" checked /> {copy.when.fixed}
+          </label>
+          <label class="choice">
+            <input type="radio" name="dateKind" value="flexible" /> {copy.when.flexible}
+          </label>
+        </div>
+        <div class="row" data-when="fixed">
+          <label class="field">
+            <span>{copy.when.arrive}</span>
+            <input type="date" name="arrive" required aria-describedby="err-dates" />
+          </label>
+          <label class="field">
+            <span>{copy.when.leave}</span>
+            <input type="date" name="leave" required aria-describedby="err-dates" />
+          </label>
+        </div>
+        <div class="row" data-when="flexible" hidden>
+          <label class="field">
+            <span>{copy.when.month}</span>
+            <input type="month" name="month" aria-describedby="err-dates" />
+          </label>
+          <label class="field">
+            <span>{copy.when.nights}</span>
+            <input
+              type="number"
+              name="nights"
+              min="1"
+              max={DATE_LIMITS.maxNights}
+              value="10"
+              inputmode="numeric"
+              aria-describedby="err-dates"
+            />
+          </label>
+        </div>
+        <p class="error" id="err-dates" data-error-for="dates" hidden></p>
+        <div class="nav">
+          <button type="button" class="btn btn-primary" data-next>
+            {copy.next}
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset class="step" data-step="2">
+        <legend>
+          <span class="count">{copy.stepOf(2, steps)}</span>
+          {copy.who.legend}
+        </legend>
+        <div class="row">
+          <label class="field small">
+            <span>{copy.who.adults}</span>
+            <input
+              type="number"
+              name="adults"
+              min="1"
+              max={LIMITS.adults}
+              value="2"
+              required
+              inputmode="numeric"
+              aria-describedby="err-party"
+            />
+          </label>
+          <label class="field small">
+            <span>{copy.who.children}</span>
+            <input
+              type="number"
+              name="children"
+              min="0"
+              max={LIMITS.children}
+              value="0"
+              required
+              inputmode="numeric"
+              aria-describedby="err-party"
+            />
+          </label>
+        </div>
+        <p class="error" id="err-party" data-error-for="party" hidden></p>
+        <fieldset class="interests">
+          <legend>{copy.who.interestsLegend}</legend>
+          <div class="chips">
+            {INTERESTS.map((interest) => (
+              <label class="chip">
+                <input type="checkbox" name="interests" value={interest} />
+                <span>{copy.who.interests[interest]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div class="nav">
+          <button type="button" class="btn btn-secondary" data-back>
+            {copy.back}
+          </button>
+          <button type="button" class="btn btn-primary" data-next>
+            {copy.next}
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset class="step" data-step="3">
+        <legend>
+          <span class="count">{copy.stepOf(3, steps)}</span>
+          {copy.contact.legend}
+        </legend>
+        <label class="field">
+          <span>{copy.contact.name}</span>
+          <input
+            type="text"
+            name="name"
+            autocomplete="name"
+            maxlength={LIMITS.nameLength}
+            required
+            aria-describedby="err-name"
+          />
+        </label>
+        <p class="error" id="err-name" data-error-for="name" hidden></p>
+        <label class="field">
+          <span>{copy.contact.email}</span>
+          <input
+            type="email"
+            name="email"
+            autocomplete="email"
+            maxlength="254"
+            required
+            aria-describedby="err-email"
+          />
+        </label>
+        <p class="error" id="err-email" data-error-for="email" hidden></p>
+        <label class="field">
+          <span>{copy.contact.phone}</span>
+          <input
+            type="tel"
+            name="phone"
+            autocomplete="tel"
+            maxlength="24"
+            aria-describedby="hint-phone err-phone"
+          />
+          <small id="hint-phone">{copy.contact.phoneHint}</small>
+        </label>
+        <p class="error" id="err-phone" data-error-for="phone" hidden></p>
+        <fieldset class="choices" aria-describedby="err-preferredContact">
+          <legend>{copy.contact.preferredLegend}</legend>
+          <label class="choice">
+            <input type="radio" name="preferredContact" value="email" checked />{' '}
+            {copy.contact.preferredEmail}
+          </label>
+          <label class="choice">
+            <input type="radio" name="preferredContact" value="whatsapp" />{' '}
+            {copy.contact.preferredWhatsapp}
+          </label>
+        </fieldset>
+        <p class="error" id="err-preferredContact" data-error-for="preferredContact" hidden></p>
+        <label class="field">
+          <span>{copy.contact.message}</span>
+          <textarea
+            name="message"
+            rows="4"
+            maxlength={LIMITS.messageLength}
+            aria-describedby="hint-message err-message"
+          ></textarea>
+          <small id="hint-message">{copy.contact.messageHint}</small>
+        </label>
+        <p class="error" id="err-message" data-error-for="message" hidden></p>
+        <div class="honeypot" aria-hidden="true">
+          <label>
+            Website <input type="text" name="website" tabindex="-1" autocomplete="off" />
+          </label>
+        </div>
+        <label class="consent">
+          <input type="checkbox" name="consent" required aria-describedby="privacy err-consent" />
+          <span>{copy.contact.consent}</span>
+        </label>
+        <p class="privacy" id="privacy">
+          {copy.contact.privacy}
+        </p>
+        <p class="error" id="err-consent" data-error-for="consent" hidden></p>
+        <div class="human" role="group" aria-label={copy.contact.humanCheck} data-turnstile></div>
+        <div class="nav">
+          <button type="button" class="btn btn-secondary" data-back>
+            {copy.back}
+          </button>
+          <button type="submit" class="btn btn-primary" data-send>
+            {copy.send}
+          </button>
+        </div>
+      </fieldset>
+
+      <div class="status" role="alert" data-status hidden></div>
+      <noscript>
+        <p class="status">
+          {copy.errors.unavailable} {brand.contact.email}
+        </p>
+      </noscript>
+    </form>
+
+    <div class="done" data-done hidden tabindex="-1">
+      <div class="ticket" data-ticket>
+        <div class="main">
+          <span class="kicker">{copy.ticket.kicker}</span>
+          <strong class="title" data-ticket-title>
+            {copy.ticket.heading}
+          </strong>
+          <span class="stops" data-ticket-stops></span>
+          <span>{copy.ticket.sent}</span>
+        </div>
+        <div class="stub">
+          <span>{copy.ticket.referenceLabel}</span>
+          <strong class="code" data-ticket-reference></strong>
+          <span>{copy.ticket.keep}</span>
+        </div>
+      </div>
+      <div class="done-actions">
+        <button type="button" class="btn btn-secondary" data-copy-reference>
+          {copy.ticket.copy}
+        </button>
+        <span class="copy-status" role="status" data-copy-status></span>
+        <button type="button" class="link" data-again>
+          {copy.ticket.again}
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initEnquiryForm } from '../scripts/enquiry-form';
+
+  initEnquiryForm();
+</script>
+
+<style>
+  .enquiry {
+    padding-block: clamp(3rem, 8vw, 6rem);
+    background: var(--color-surface);
+  }
+
+  .inner {
+    display: grid;
+    gap: 2rem;
+    width: 100%;
+    max-width: 52rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .kicker {
+    font-weight: 700;
+    color: var(--color-blue);
+  }
+
+  h2 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+
+  .lede,
+  small,
+  .privacy {
+    color: var(--color-muted);
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .places {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 1rem 1.25rem;
+    border-radius: 0.5rem;
+    background: var(--color-paper);
+  }
+
+  .label {
+    font-weight: 700;
+  }
+
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .step > legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    padding: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .count {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    letter-spacing: 0;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .row[hidden],
+  .status[hidden],
+  .error[hidden],
+  .done[hidden] {
+    display: none;
+  }
+
+  .field {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-weight: 600;
+  }
+
+  .field.small {
+    flex: 0 1 9rem;
+  }
+
+  input[type='text'],
+  input[type='email'],
+  input[type='tel'],
+  input[type='date'],
+  input[type='month'],
+  input[type='number'],
+  textarea {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.65rem 0.8rem;
+    border: 1.5px solid var(--color-muted);
+    border-radius: 0.4rem;
+    background: var(--color-surface);
+    color: var(--color-fg);
+    font: inherit;
+    font-weight: 400;
+  }
+
+  [aria-invalid='true'] {
+    border-color: var(--color-route);
+  }
+
+  .choices,
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+  }
+
+  .choices > legend,
+  .interests > legend {
+    margin-bottom: 0.4rem;
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .choice,
+  .consent {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  .chips {
+    gap: 0.5rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.9rem;
+    border: 1.5px solid rgb(21 33 43 / 0.25);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .chip:has(input:checked) {
+    border-color: var(--color-blue);
+    background: var(--color-sea);
+  }
+
+  input[type='radio'],
+  input[type='checkbox'] {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    flex: none;
+    accent-color: var(--color-blue);
+  }
+
+  .error {
+    color: var(--color-route);
+    font-weight: 600;
+  }
+
+  .honeypot {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .human {
+    min-height: 4.25rem;
+  }
+
+  .nav,
+  .done-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .status {
+    padding: 1rem 1.25rem;
+    border-left: 4px solid var(--color-route);
+    background: var(--color-paper);
+  }
+
+  .status :global(a) {
+    font-weight: 700;
+  }
+
+  .done {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+
+  /*
+   * The ticket, mobile first: on phones the stub sits below and tears downwards, so nothing
+   * ever leaves the screen sideways. From 36rem it sits to the right, like a real ticket.
+   * The notches are drawn on the perforation line, half on each part.
+   */
+  .ticket {
+    --stub-size: 6.75rem;
+    --notch: 1.1rem;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    /* The torn stub drops below the ticket; transforms take no space, so reserve it here. */
+    margin-block-end: 1.75rem;
+    filter: drop-shadow(0 14px 18px rgb(21 33 43 / 0.18));
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 1.2rem 1.4rem 1.3rem;
+    border-radius: 0.5rem 0.5rem 0 0;
+    background: var(--color-paper);
+  }
+
+  .title {
+    font-size: 1.5rem;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .stops {
+    color: var(--color-muted);
+  }
+
+  .stub {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    block-size: var(--stub-size);
+    padding: 0.75rem 0.6rem;
+    border-top: 2px dashed rgb(255 255 255 / 0.55);
+    border-radius: 0 0 0.5rem 0.5rem;
+    background: var(--color-blue);
+    color: var(--color-surface);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+    transform-origin: 0 0;
+    transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+
+  .code {
+    font-size: 1.3rem;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    /* A reference is one unit: never break it across lines. */
+    white-space: nowrap;
+  }
+
+  .ticket::before,
+  .ticket::after {
+    content: '';
+    position: absolute;
+    bottom: var(--stub-size);
+    width: var(--notch);
+    height: var(--notch);
+    border-radius: 50%;
+    background: var(--color-surface);
+    transform: translateY(50%);
+    z-index: 1;
+  }
+
+  .ticket::before {
+    left: calc(var(--notch) / -2);
+  }
+
+  .ticket::after {
+    right: calc(var(--notch) / -2);
+  }
+
+  .ticket.is-torn .stub {
+    transform: translateY(0.9rem) rotate(3deg);
+  }
+
+  @media (min-width: 36rem) {
+    .ticket {
+      /* Wide enough for the longest reference (prefix, dash, six characters) with padding. */
+      --stub-size: 10rem;
+      flex-direction: row;
+      /* Leaves room for the stub to tear away to the right. */
+      width: min(100% - 1.75rem, 42rem);
+    }
+
+    .main {
+      border-radius: 0.5rem 0 0 0.5rem;
+    }
+
+    .stub {
+      block-size: auto;
+      inline-size: var(--stub-size);
+      border-top: 0;
+      border-left: 2px dashed rgb(255 255 255 / 0.55);
+      border-radius: 0 0.5rem 0.5rem 0;
+      transform-origin: 0 100%;
+    }
+
+    .ticket::before,
+    .ticket::after {
+      right: var(--stub-size);
+      bottom: auto;
+      left: auto;
+      transform: translateX(50%);
+    }
+
+    .ticket::before {
+      top: calc(var(--notch) / -2);
+    }
+
+    .ticket::after {
+      bottom: calc(var(--notch) / -2);
+    }
+
+    .ticket.is-torn .stub {
+      transform: translate(1.1rem, 0.7rem) rotate(4deg);
+    }
+  }
+
+  .link {
+    padding: 0.4rem 0;
+    border: 0;
+    background: none;
+    color: var(--color-blue);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .copy-status {
+    color: var(--color-muted);
+  }
+
+  @media (min-width: 56rem) {
+    .inner {
+      padding-inline: 1.5rem;
+    }
+  }
+</style>

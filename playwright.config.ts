@@ -27,9 +27,10 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],
-  // Runs the real build in workerd, so headers and prerendered output match production.
+  // Runs the real build in workerd, so headers and prerendered output match production. The local
+  // D1 gets the committed migrations first; secrets come from .dev.vars (test keys only).
   webServer: {
-    command: `pnpm build && pnpm preview --port ${String(PORT)}`,
+    command: `pnpm db:migrate:local && pnpm build && pnpm preview --port ${String(PORT)}`,
     url: `http://localhost:${String(PORT)}`,
     reuseExistingServer: !isCI,
     timeout: 240_000,

@@ -1,0 +1,169 @@
+import {
+  createEnquiry,
+  type Enquiry,
+  type EnquiryDraft,
+  type EnquiryValidationError,
+} from '../../domain/enquiry/enquiry';
+import { referenceFrom, REFERENCE_RANDOM_BYTES } from '../../domain/enquiry/reference';
+import { domainError, type DomainError } from '../../domain/shared/domain-error';
+import { err, ok, type Result } from '../../domain/shared/result';
+import type { Clock } from '../ports/clock';
+import type { EnquiryRepository } from '../ports/enquiry-repository';
+import type { HumanCheck, KeyedHash, Randomness, RateLimiter, RateRule } from '../ports/guards';
+import type { Logger } from '../ports/logger';
+
+/** Per visitor (by hashed IP): a few in quick succession, and a ceiling per day. */
+export const ENQUIRY_RATE_RULES: readonly RateRule[] = [
+  { name: 'enquiry-burst', limit: 5, windowSeconds: 600 },
+  { name: 'enquiry-daily', limit: 20, windowSeconds: 86_400 },
+];
+const DAY_MS = 86_400_000;
+const REFERENCE_ATTEMPTS = 3;
+
+interface EnquirySettings {
+  /** The `enquiries_enabled` kill switch (AGENTS.md §11.11). */
+  readonly enabled: boolean;
+  /** Quota circuit breaker: stop taking enquiries after this many per UTC day (§11.7). */
+  readonly dailyLimit: number;
+  readonly referencePrefix: string;
+  readonly knownPlaces: ReadonlySet<string>;
+}
+
+export interface SubmitEnquiryDeps {
+  readonly repository: EnquiryRepository;
+  readonly humanCheck: HumanCheck;
+  readonly rateLimiter: RateLimiter;
+  readonly randomness: Randomness;
+  readonly hasher: KeyedHash;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  readonly settings: EnquirySettings;
+}
+
+export interface SubmitEnquiryCommand {
+  readonly draft: EnquiryDraft;
+  readonly humanToken: string;
+  readonly remoteIp: string | null;
+  readonly idempotencyKey: string;
+}
+
+export interface EnquiryReceived {
+  readonly reference: string;
+  /** True when this was a repeat of a submission already received (double click, retry). */
+  readonly repeat: boolean;
+}
+
+export type SubmitEnquiryError =
+  | DomainError<
+      | 'enquiry.disabled'
+      | 'enquiry.paused'
+      | 'enquiry.human_check_failed'
+      | 'enquiry.human_check_unavailable'
+    >
+  | (DomainError<'enquiry.rate_limited'> & { readonly retryAfterSeconds: number })
+  | EnquiryValidationError;
+
+type Outcome = Result<EnquiryReceived, SubmitEnquiryError>;
+
+async function checkRateLimits(
+  deps: SubmitEnquiryDeps,
+  remoteIp: string | null,
+  now: number,
+): Promise<Outcome | undefined> {
+  const key = await deps.hasher.hash(remoteIp ?? 'unknown');
+  for (const rule of ENQUIRY_RATE_RULES) {
+    const decision = await deps.rateLimiter.hit(key, rule, now);
+    if (!decision.allowed) {
+      deps.logger.warn('enquiry.rate_limited', { rule: rule.name });
+      return err({
+        ...domainError('enquiry.rate_limited', 'Too many enquiries from this visitor.'),
+        retryAfterSeconds: decision.retryAfterSeconds,
+      });
+    }
+  }
+  return undefined;
+}
+
+async function checkHuman(
+  deps: SubmitEnquiryDeps,
+  command: SubmitEnquiryCommand,
+): Promise<Outcome | undefined> {
+  const outcome = await deps.humanCheck.verify(command.humanToken, command.remoteIp);
+  if (outcome === 'passed') return undefined;
+  deps.logger.warn('enquiry.human_check', { outcome });
+  return outcome === 'failed'
+    ? err(domainError('enquiry.human_check_failed', 'The bot check did not pass.'))
+    : err(domainError('enquiry.human_check_unavailable', 'The bot check could not be reached.'));
+}
+
+async function overDailyQuota(deps: SubmitEnquiryDeps, now: number): Promise<boolean> {
+  const received = await deps.repository.countReceivedSince(Math.floor(now / DAY_MS) * DAY_MS);
+  return received >= deps.settings.dailyLimit;
+}
+
+function newReference(deps: SubmitEnquiryDeps): string {
+  // Each draw of random bytes almost always yields a reference; a few retries cover the rest.
+  for (let draw = 0; draw < 10; draw++) {
+    const reference = referenceFrom(
+      deps.settings.referencePrefix,
+      deps.randomness.bytes(REFERENCE_RANDOM_BYTES),
+    );
+    if (reference !== undefined) return reference;
+  }
+  throw new Error('The random source kept producing unusable bytes.');
+}
+
+async function save(
+  deps: SubmitEnquiryDeps,
+  enquiry: Enquiry,
+  idempotencyKey: string,
+): Promise<EnquiryReceived> {
+  let candidate = enquiry;
+  for (let attempt = 1; attempt <= REFERENCE_ATTEMPTS; attempt++) {
+    const outcome = await deps.repository.add(candidate, idempotencyKey);
+    if (outcome.kind === 'created') return { reference: candidate.reference, repeat: false };
+    if (outcome.kind === 'duplicate') return { reference: outcome.reference, repeat: true };
+    candidate = { ...candidate, reference: newReference(deps) };
+  }
+  throw new Error('Could not find a free enquiry reference.');
+}
+
+/**
+ * Receives a trip enquiry from the public site.
+ *
+ * Order matters: the kill switch and rate limits run first and cost nothing; the enquiry is then
+ * validated *before* the bot check, because bot-check tokens are single use and a typo should not
+ * cost the visitor a fresh challenge; the daily quota stops new writes before D1 limits could.
+ */
+export async function submitEnquiry(
+  deps: SubmitEnquiryDeps,
+  command: SubmitEnquiryCommand,
+): Promise<Outcome> {
+  if (!deps.settings.enabled)
+    return err(domainError('enquiry.disabled', 'Enquiries are switched off.'));
+  const now = deps.clock.now();
+  const limited = await checkRateLimits(deps, command.remoteIp, now);
+  if (limited !== undefined) return limited;
+
+  const created = createEnquiry(command.draft, {
+    id: deps.randomness.uuid(),
+    reference: newReference(deps),
+    now,
+    knownPlaces: deps.settings.knownPlaces,
+  });
+  if (!created.ok) return created;
+
+  const notHuman = await checkHuman(deps, command);
+  if (notHuman !== undefined) return notHuman;
+  if (await overDailyQuota(deps, now)) {
+    deps.logger.warn('enquiry.paused', { dailyLimit: deps.settings.dailyLimit });
+    return err(domainError('enquiry.paused', 'The daily enquiry limit has been reached.'));
+  }
+
+  const received = await save(deps, created.value, command.idempotencyKey);
+  // Only the reference is logged: never names, contact details or trip details (§11.8).
+  deps.logger.info(received.repeat ? 'enquiry.repeated' : 'enquiry.received', {
+    reference: received.reference,
+  });
+  return ok(received);
+}

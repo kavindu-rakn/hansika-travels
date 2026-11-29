@@ -1,5 +1,6 @@
 ---
 import { loadAppEnv } from '../server/runtime';
+import EnquiryForm from '../ui/components/EnquiryForm.astro';
 import HeroSlideshow from '../ui/components/HeroSlideshow.astro';
 import TripPlanner from '../ui/components/TripPlanner.astro';
 import { siteCopy } from '../ui/content/site-copy';
@@ -12,5 +13,6 @@ const { demoMode } = loadAppEnv();
   <main id="main">
     <HeroSlideshow />
     <TripPlanner />
+    <EnquiryForm />
   </main>
 </BaseLayout>

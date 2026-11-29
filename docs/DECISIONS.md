@@ -35,9 +35,11 @@ source of truth; this table is for humans):
 Fonts, added 2026-11-29 (ADR-0018): `@fontsource/instrument-serif` 5.3.0 and
 `@fontsource-variable/atkinson-hyperlegible-next` 5.3.0, both SIL OFL, no install scripts.
 
+Data and Workers testing, added 2026-11-29 (ADR-0021): `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11
+and `@cloudflare/vitest-plugin` 1.9.2 (which replaces `@cloudflare/vitest-pool-workers`).
+
 Not installed yet (added with the phase that needs them, so knip stays clean): React and
-`@astrojs/react`, Drizzle, Better Auth, GSAP, `@cloudflare/vitest-pool-workers`,
-`size-limit`, Lighthouse CI, Stryker.
+`@astrojs/react`, Better Auth, GSAP, `size-limit`, Lighthouse CI, Stryker.
 
 ## ADR-0002 · TypeScript 6.0, not 7.0 (2026-11-28)
 
@@ -53,6 +55,8 @@ wins. TS 6 also no longer auto-includes `@types/*`, so `tsconfig.json` lists `"t
 **Why.** `@cloudflare/vitest-pool-workers@0.23` (needed for repository contract tests against real D1
 in Miniflare, `AGENTS.md` §10.4) has a peer range of `vitest ^4.1`.
 **Revisit** when the pool supports Vitest 5.
+**Update 2026-11-29.** The pool was replaced by `@cloudflare/vitest-plugin` (ADR-0021), whose peer
+range is `vitest ^4.1 || ^5`. The reason for staying on 4 is gone; the move to 5 is its own change.
 
 ## ADR-0004 · pnpm 11 supply-chain settings (2026-11-28)
 
@@ -266,3 +270,51 @@ Dependabot ignores its major updates; minor and patch updates still arrive.
 tooling) does not have, and the compiler would not catch it. Dependabot's first PR proposed 24 to 26
 and was closed for this reason.
 **Revisit** when `.nvmrc` moves to the next Node LTS: bump `@types/node` in the same change.
+
+## ADR-0021 · Slice 1b: the trip enquiry, end to end (2026-11-29)
+
+**Decision.** The enquiry form after the map, three steps (when, who, how to reach you), saved to D1
+and confirmed with the ticket stub. The pieces:
+
+- **One use case, `SubmitEnquiry`, in a fixed order.** Kill switch → per-visitor rate limits →
+  domain validation → Turnstile → daily quota → save. Validation comes before Turnstile because
+  tokens are single use: a typo must not cost the visitor a new challenge. Every refusal is a typed
+  `Result` error that the endpoint maps to one status code (`toResponse`, exhaustive).
+- **D1 through Drizzle.** The schema lives in `src/infrastructure/db/schema.ts`; `pnpm db:generate`
+  writes SQL to `drizzle/`, which Wrangler applies (`migrations_dir`). Contact details get columns
+  (the admin will filter on them); the trip is one JSON column, typed by the schema.
+- **Idempotency in the database.** Each form fill carries a UUID that is unique in `enquiries`. The
+  insert uses `ON CONFLICT DO NOTHING`, then a re-read tells a double submit (return the first
+  reference) from a reference collision (draw a new one, up to three times). No error-message
+  parsing, no application locks.
+- **References.** Brand initials (from `brand.config.ts`, so a rebrand changes them), a dash, and six
+  characters from a 25-character alphabet with no lookalikes (no B/8, I/1, L, O/0, S/5, Z/2): about
+  244 million codes, drawn from CSPRNG bytes with rejection sampling so no character is favoured.
+  A reference is for humans; it unlocks nothing.
+- **Rate limits.** Strict fixed windows in D1 (5 per 10 minutes, 20 per day) keyed by an HMAC of the
+  visitor's IP with `IP_HASH_SECRET`, so raw addresses are never stored. One upsert per hit returns
+  the new count, so simultaneous hits cannot all slip through. The daily breaker
+  (`ENQUIRY_DAILY_LIMIT`) stops new writes well before D1's free-tier limit.
+- **Turnstile.** Explicit render, loaded only when the visitor reaches step 3, with action `enquiry`.
+  If Send is pressed before the check finishes, the send is queued and goes out when it does. The
+  server checks the action when present (test keys omit it) and the hostname when
+  `TURNSTILE_HOSTNAMES` is set. Any error or timeout counts as unavailable, never as passed.
+- **Configuration that fails small.** `parseEnquiryConfig` runs only when an enquiry arrives. Missing
+  or invalid secrets switch enquiries off (503, and the form offers email) and log the bad key
+  names, never their values; the rest of the site keeps working.
+- **The `mailto` fallback** percent-encodes each part with `encodeURIComponent`, not
+  `URLSearchParams`, which turns spaces into `+` that mail apps then show literally.
+- **Contract tests in workerd.** `@cloudflare/vitest-plugin` replaces the planned
+  `vitest-pool-workers` (renamed upstream). `vitest.workers.config.ts` runs the same repository and
+  rate-limiter contracts against the in-memory fakes (in Node) and against a local D1 built from
+  `drizzle/` (in workerd), so the fakes the unit tests rely on cannot drift.
+- **`tsc --noEmit` joins `pnpm typecheck`.** `astro check` did not report a type error in a plain
+  `.ts` test file, so the compiler now checks every file too.
+
+**Why.** It follows `AGENTS.md` §5–§11 for the first form that stores personal data: parse at the
+boundary, rules in the domain, side effects behind ports, and every failure designed and in voice.
+**Placeholders.** The D1 `database_id` in `wrangler.jsonc` is a dummy until the first deploy creates
+the real database (`wrangler login`, then `wrangler d1 create hansika-travels`; the builder runs
+these). The Turnstile site key defaults to Cloudflare's test key. The privacy text is demo copy.
+**Not done yet.** The Workers Rate Limiting binding as a cheap first filter (with the first deploy);
+the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a real number, §2.5).

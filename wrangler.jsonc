@@ -13,7 +13,22 @@
   "vars": {
     "DEMO_MODE": "true",
     "LOG_LEVEL": "info",
+    // Kill switch for the public enquiry form (AGENTS.md §11.11).
+    "ENQUIRIES_ENABLED": "true",
+    // Quota circuit breaker: new enquiries pause after this many per UTC day (§11.7).
+    "ENQUIRY_DAILY_LIMIT": "200",
+    // Comma-separated hostnames Turnstile tokens must come from. Empty skips the check (local, tests).
+    "TURNSTILE_HOSTNAMES": "",
   },
-  // D1 (DB) and R2 (MEDIA) bindings are added with the first vertical slice,
-  // after `wrangler login` and `wrangler d1 create`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hansika-travels",
+      // PLACEHOLDER: local development works with any id. Replace with the id printed by
+      // `wrangler d1 create hansika-travels` before the first deploy (needs `wrangler login`).
+      "database_id": "00000000-0000-4000-8000-000000000000",
+      "migrations_dir": "drizzle",
+    },
+  ],
+  // R2 (MEDIA) arrives with admin image uploads.
 }

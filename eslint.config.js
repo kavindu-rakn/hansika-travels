@@ -64,6 +64,8 @@ export default defineConfig(
     'playwright-report/',
     'test-results/',
     'worker-configuration.d.ts',
+    // Other Claude Code sessions' checkouts of this repo; each lints itself.
+    '.claude/',
   ]),
 
   js.configs.recommended,

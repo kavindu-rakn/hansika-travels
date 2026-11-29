@@ -1,6 +1,6 @@
 # Threat model
 
-**Status:** draft v0.1 (Phase 0, 2026-11-28). Update whenever the attack surface changes
+**Status:** draft v0.2 (Phase 1, slice 1b, 2026-11-29). Update whenever the attack surface changes
 (`AGENTS.md` §11.1). Method: STRIDE per data flow. Status values: **done** (implemented and tested),
 **planned (Phase N)**, **accepted** (residual risk, with reason).
 
@@ -9,8 +9,9 @@
 A public marketing site with a trip-enquiry form, a request-to-book flow and an admin dashboard for a
 non-technical owner. Hosted on Cloudflare Workers with D1 (data) and R2 (media). No payments.
 
-What exists today: two prerendered pages, a health endpoint, the security-header pipeline and the
-CI gates. Everything else in this model is designed ahead of time.
+What exists today: the prerendered home page (slideshow, map planner, enquiry form) and 404, a health
+endpoint, `POST /api/enquiries` writing to D1, the security-header pipeline and the CI gates.
+Bookings and the admin are designed ahead of time.
 
 ## 2. Assets
 
@@ -56,17 +57,19 @@ Trust boundaries: the internet to Cloudflare; the Worker to D1 and R2; GitHub Ac
 
 ### DF2 · Enquiry and booking submissions (Phase 1 and 3)
 
-| Threat                         | Example                              | Control                                                                                                    | Status                                                  |
-| ------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Spoofing / repudiation         | Bot floods enquiries                 | Turnstile (server-side verify: action, hostname, single use), honeypot, minimum fill time                  | planned (1)                                             |
-| Denial of service              | Exhausting D1 write quota            | Rate-limit binding (loose) plus strict D1 counters; quota circuit breaker with WhatsApp or mailto fallback | planned (1)                                             |
-| Tampering                      | Oversized or malformed payloads      | Zod `.strict()` schemas, length caps, NFC, request size cap, content-type check                            | planned (1); value objects done                         |
-| Tampering (stored XSS)         | `<script>` in a name, shown in admin | Plain-text rendering, no auto-linking, XSS corpus tests                                                    | planned (1–2)                                           |
-| CSRF                           | Cross-site form post                 | Astro `checkOrigin` (on) + our Origin and Sec-Fetch-Site check per manifest                                | partly done (Astro check on; manifest invariant tested) |
-| Tampering (races)              | Double submit, double booking        | Idempotency keys; guarded transitions with optimistic concurrency                                          | planned (1, 3); state machine done                      |
-| Information disclosure         | Confirmation page by guessable ID    | 128-bit CSPRNG tokens, stored hashed, expiring; short reference codes grant nothing                        | planned (3)                                             |
-| Information disclosure         | Errors leak internals                | One error mapper: generic copy plus a correlation ID                                                       | done                                                    |
-| Information disclosure (cache) | Personal response cached at the edge | Manifest cache policy; `no-store` forced on anything not public; unknown routes fail closed                | done                                                    |
+| Threat                         | Example                              | Control                                                                                                                                                                                                                     | Status                                                          |
+| ------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Spoofing / repudiation         | Bot floods enquiries                 | Turnstile verified server-side (action checked, hostname allow-list from `TURNSTILE_HOSTNAMES`, single use, 5 s timeout, fails closed); honeypot; 3 s minimum fill time; the enquiry is validated before the token is spent | done (enquiries); planned (3, bookings)                         |
+| Denial of service              | Exhausting D1 write quota            | Strict D1 fixed-window counters per HMAC-hashed IP (5 per 10 min, 20 per day); daily quota breaker (`ENQUIRY_DAILY_LIMIT`, 200) that answers 503 and the form offers email; `ENQUIRIES_ENABLED` kill switch                 | done; the loose Rate Limiting binding is planned (first deploy) |
+| Tampering                      | Oversized or malformed payloads      | Content-type check (415); 16 KB cap, enforced while streaming (413); Zod `.strict()` schema with length caps; domain rules: NFC, no control characters, known places and interests only                                     | done                                                            |
+| Tampering (stored XSS)         | `<script>` in a name, shown in admin | The API never echoes input (e2e); text is stored as typed. Admin: plain-text rendering, no auto-linking, XSS corpus tests                                                                                                   | partly done; planned (2, admin views)                           |
+| CSRF                           | Cross-site form post                 | Astro `checkOrigin` (on) plus our check on every state-changing request to an `origin-check` route: `Sec-Fetch-Site` must be `same-origin` and `Origin` must match exactly. Unit and e2e tests                              | done                                                            |
+| Tampering (races)              | Double submit, double booking        | Idempotency key per form fill, unique in D1; a concurrent repeat returns the first reference (contract-tested against D1); guarded transitions with optimistic concurrency for bookings                                     | done (enquiries); planned (3, bookings); state machine done     |
+| Information disclosure         | Confirmation page by guessable ID    | 128-bit CSPRNG tokens, stored hashed, expiring; short reference codes grant nothing (enquiry references unlock no page and no data)                                                                                         | planned (3)                                                     |
+| Information disclosure (logs)  | Names, emails or IPs in Workers Logs | Enquiry logs carry only the reference; IPs are HMAC-hashed before use and never stored raw; config errors name keys, never values. Tested with a spy logger                                                                 | done                                                            |
+| Denial of service (config)     | Missing secret breaks the whole site | Enquiry settings are parsed only when an enquiry arrives; if invalid, enquiries switch off (503, email fallback) and the rest of the site is unaffected                                                                     | done                                                            |
+| Information disclosure         | Errors leak internals                | One error mapper: generic copy plus a correlation ID                                                                                                                                                                        | done                                                            |
+| Information disclosure (cache) | Personal response cached at the edge | Manifest cache policy; `no-store` forced on anything not public; unknown routes fail closed                                                                                                                                 | done                                                            |
 
 ### DF3 · Admin (Phase 2)
 
@@ -114,7 +117,19 @@ injection (if export is added) · race conditions.
   never claim compliance.
 - **Free-tier limits** can still be hit by a determined attacker; the circuit breaker makes it fail
   gracefully, not impossible.
+- **Rate limits key on the visitor's IP.** Guests behind one hotel or office network share a budget
+  (5 per 10 minutes is generous for people). An attacker with many IPs is slowed by Turnstile and the
+  daily breaker, not by the per-IP limit.
+- **Turnstile outage.** If siteverify cannot be reached, enquiries fail closed (503) and the form
+  offers email. Nothing is lost, but nothing reaches D1 either.
+- **Retention is not automated yet.** The demo privacy text promises deletion 12 months after an
+  enquiry closes; the scheduled job that does it arrives with the admin (Phase 2). The text is marked
+  `PLACEHOLDER` until then.
+- **The enquiry form's privacy notice is demo copy.** The real notice and policy need the owner's
+  details and qualified advice (§11.8).
 
 ## Change log
 
 - 2026-11-28 · v0.1 · First draft (Phase 0).
+- 2026-11-29 · v0.2 · Slice 1b: enquiry endpoint and D1. DF2 controls for enquiries implemented and
+  tested; new rows for logs and configuration; new residual risks.

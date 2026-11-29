@@ -46,9 +46,19 @@ test.describe('security headers', () => {
   test('static pages carry the full CSP and the base headers', async ({ request }) => {
     const response = await request.get('/');
     const headers = response.headers();
-    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
-    expect(headers['content-security-policy']).toContain("script-src 'self' 'sha256-");
-    expect(headers['content-security-policy']).not.toMatch(/unsafe-(inline|eval)/);
+    const csp = headers['content-security-policy'] ?? '';
+    const directive = (name: string) =>
+      csp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith(`${name} `)) ?? '';
+    expect(directive('frame-ancestors')).toBe("frame-ancestors 'none'");
+    // Our own scripts by hash, plus Turnstile's host for the enquiry form's bot check.
+    expect(directive('script-src')).toMatch(/^script-src 'self' /);
+    expect(directive('script-src')).toContain("'sha256-");
+    expect(directive('script-src')).toContain('https://challenges.cloudflare.com');
+    expect(directive('frame-src')).toBe('frame-src https://challenges.cloudflare.com');
+    expect(csp).not.toMatch(/unsafe-(inline|eval)/);
     expect(headers['strict-transport-security']).toContain('max-age=63072000');
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-frame-options']).toBe('DENY');

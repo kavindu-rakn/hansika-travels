@@ -1,5 +1,10 @@
-# Local secrets for `pnpm dev`. Copy to .dev.vars. Never commit .dev.vars (AGENTS.md §2.8).
-# Production secrets are set with `wrangler secret put <NAME>`.
-# Nothing is required yet. Turnstile and auth secrets arrive in later phases, for example:
+# Local secrets for `pnpm dev` and `pnpm preview`. Copy to .dev.vars. Never commit .dev.vars
+# (AGENTS.md §2.8). Production secrets are set with `wrangler secret put <NAME>`.
 
-# TURNSTILE_SECRET_KEY=
+# Turnstile: this is Cloudflare's published test secret, which accepts the test site key's dummy
+# token. Production uses the real secret for the site key in PUBLIC_TURNSTILE_SITE_KEY.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# Keys the rate limiter's visitor hashes. Any random string of 32+ characters, different per
+# environment. For example: node -e "console.log(crypto.randomBytes(32).toString('hex'))"
+IP_HASH_SECRET=

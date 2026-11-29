@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import type { PlatformBindings } from './container';
 import { parseEnv, type AppEnv } from './env';
 
 /**
@@ -9,4 +10,9 @@ import { parseEnv, type AppEnv } from './env';
  */
 export function loadAppEnv(): AppEnv {
   return parseEnv(env);
+}
+
+/** Bindings and raw variables, for features that parse their own settings when they run. */
+export function loadPlatform(): PlatformBindings {
+  return { db: env.DB, raw: env };
 }
