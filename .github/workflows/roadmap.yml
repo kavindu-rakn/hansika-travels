@@ -1,0 +1,75 @@
+# Rewrites the pinned Roadmap issue from milestones, issues and pull requests (docs/ROADMAP.md).
+name: Roadmap
+
+on:
+  issues:
+    types:
+      [
+        opened,
+        edited,
+        deleted,
+        transferred,
+        closed,
+        reopened,
+        labeled,
+        unlabeled,
+        milestoned,
+        demilestoned,
+      ]
+  milestone:
+    types: [created, edited, opened, closed, deleted]
+  pull_request:
+    types: [opened, edited, reopened, closed, ready_for_review, converted_to_draft]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *' # daily safety net, 03:17 UTC
+  workflow_dispatch:
+
+# Read-only by default; the job elevates only what it needs (ADR-0013).
+permissions:
+  contents: read
+
+# Each run rebuilds the whole page, so only the newest one matters.
+concurrency:
+  group: roadmap
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Refresh the roadmap
+    # Fork and Dependabot pull requests get a read-only token. The next run on main picks them up.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # This job can write to issues, so it always runs the reviewed script from the default
+          # branch, never a pull request's copy.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: ${{ hashFiles('scripts/roadmap.ts') != '' }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ hashFiles('scripts/roadmap.ts') != '' }}
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The script only needs zod, a production dependency.
+      - name: Install (lockfile must match)
+        if: ${{ hashFiles('scripts/roadmap.ts') != '' }}
+        run: pnpm install --frozen-lockfile --prod
+      - name: Rebuild the Roadmap issue
+        # False only on the pull request that adds this workflow, before the script is on main.
+        if: ${{ hashFiles('scripts/roadmap.ts') != '' }}
+        run: node scripts/roadmap.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

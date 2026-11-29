@@ -4,9 +4,9 @@ The website and admin dashboard for a small Sri Lankan travel agency: tours, dri
 and day trips, planned by locals. This is the **public demo**. Brand, content and contact details are
 placeholders; the agency's real version lives in a private fork.
 
-**Status:** Phase 1 in progress. The home page has the round-two design (`docs/DESIGN.md`): a photo
-slideshow (drawn stand-ins for now) and an island map where you pick places and draw a rough round
-trip. The enquiry form, D1 storage and the first deploy come next.
+**Status:** see the [Roadmap](https://github.com/kavindu-rakn/hansika-travels/issues/6), rebuilt
+automatically from issues and pull requests: what is done, in progress and next in each phase.
+`docs/ROADMAP.md` explains the phases.
 
 ## Stack
 
@@ -52,6 +52,6 @@ Layer rules are enforced in CI (`.dependency-cruiser.cjs`).
 
 ## Docs
 
-`AGENTS.md` (the project brief) · `docs/DECISIONS.md` · `docs/DESIGN.md` · `docs/THREAT_MODEL.md` ·
-`docs/ASVS_CHECKLIST.md` · `docs/INCIDENT_RESPONSE.md` · `docs/HANDOVER.md` · `SECURITY.md` ·
-`CREDITS.md`
+`AGENTS.md` (the project brief) · `docs/ROADMAP.md` · `docs/DECISIONS.md` · `docs/DESIGN.md` ·
+`docs/THREAT_MODEL.md` · `docs/ASVS_CHECKLIST.md` · `docs/INCIDENT_RESPONSE.md` ·
+`docs/HANDOVER.md` · `SECURITY.md` · `CREDITS.md`

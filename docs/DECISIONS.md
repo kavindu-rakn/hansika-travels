@@ -266,3 +266,26 @@ Dependabot ignores its major updates; minor and patch updates still arrive.
 tooling) does not have, and the compiler would not catch it. Dependabot's first PR proposed 24 to 26
 and was closed for this reason.
 **Revisit** when `.nvmrc` moves to the next Node LTS: bump `@types/node` in the same change.
+
+## ADR-0023 · Roadmap from milestones and issues, rebuilt by a workflow (2026-11-29)
+
+(ADR-0021 and ADR-0022 are taken by the enquiry form, PR #5.)
+
+**Decision.** Each phase in `AGENTS.md` §6 is a GitHub milestone, and each slice or task is an issue
+in it. The pinned Roadmap issue (#6) is rewritten by `.github/workflows/roadmap.yml`, which runs
+`scripts/roadmap.ts` on issue, milestone and pull request events, on pushes to `main`, daily and on
+demand. Status is derived, never typed: closed is done; an open same-repo PR that closes the issue
+(or the `in progress` label) is in progress; the `needs Kronoz` label is waiting on the builder; the
+rest of the current phase is next. `docs/ROADMAP.md` explains the rules and holds no status.
+**Why.** Kronoz wants to see status at a glance without anyone remembering to update a document.
+Hand-written status drifts: the README status line and the `AGENTS.md` header had both fallen behind.
+A generated file in the repo would need a commit for every change on a protected `main`, so the live
+view is an issue. A Projects board was not chosen: it needs an extra token scope and automations set
+up by hand, and its "in progress" column is moved by hand.
+**Safety.** This is the only job with `issues: write`. It always checks out the default branch, never
+a pull request's code, and skips fork and Dependabot pull requests, whose tokens are read-only.
+Fork PRs never count as in progress, issues without a milestone are counted but not listed by
+title, and titles are escaped so they cannot inject HTML or @-mentions. It adds no third-party
+action: it reuses the pinned actions from CI (ADR-0013).
+**Revisit** if the repo outgrows 20 milestones or 100 issues in one milestone (the script fails
+loudly rather than show wrong numbers), or if a board view becomes worth its setup.
