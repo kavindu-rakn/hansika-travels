@@ -22,7 +22,7 @@ module.exports = {
       severity: 'error',
       comment: 'The domain layer may import only itself.',
       from: { path: '^src/domain/' },
-      to: { path: '^src/(?!domain/)|^brand\\.config' },
+      to: { path: '^src/(?!domain/)|^(brand|places)\\.config' },
     },
     {
       name: 'domain-no-packages',

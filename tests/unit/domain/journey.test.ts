@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { distanceKm } from '../../../src/domain/journey/geo';
 import {
   createRoadGraph,
+  PACE_FACTOR,
   type RoadGraph,
   type RoadNetwork,
 } from '../../../src/domain/journey/road-graph';
-import { MAX_EXACT_STOPS, MAX_STOPS, planRoundTrip } from '../../../src/domain/journey/round-trip';
+import {
+  LAST_LEG_WEIGHT,
+  MAX_EXACT_STOPS,
+  MAX_STOPS,
+  planRoundTrip,
+} from '../../../src/domain/journey/round-trip';
 
 /** A 4 x 4 grid of towns 0.1 degrees apart, every neighbour joined, plus one diagonal shortcut. */
 function gridNetwork(): RoadNetwork {
@@ -43,6 +49,26 @@ function permutations<T>(items: readonly T[]): T[][] {
 function loopKm(graph: RoadGraph, start: string, order: readonly string[]): number {
   const sequence = [start, ...order, start];
   return sequence.slice(1).reduce((sum, to, i) => sum + graph.roadKm(sequence[i] ?? start, to), 0);
+}
+
+/** True if some leg drives through a stop that the order only visits later. */
+function drivesPastAStop(graph: RoadGraph, start: string, order: readonly string[]): boolean {
+  const sequence = [start, ...order];
+  return order.some((to, i) =>
+    graph
+      .path(sequence[i] ?? start, to)
+      .slice(1, -1)
+      .some((node) => order.indexOf(node) > i),
+  );
+}
+
+/** What the planner minimises: the effort of every leg, with the drive home weighted. */
+function tripCost(graph: RoadGraph, start: string, order: readonly string[]): number {
+  const sequence = [start, ...order, start];
+  const effort = sequence
+    .slice(1)
+    .reduce((sum, to, i) => sum + graph.effort(sequence[i] ?? start, to), 0);
+  return effort + (LAST_LEG_WEIGHT - 1) * graph.effort(order.at(-1) ?? start, start);
 }
 
 describe('distanceKm', () => {
@@ -123,6 +149,24 @@ describe('createRoadGraph', () => {
     );
   });
 
+  it('takes a longer expressway over a shorter winding road, and reports real kilometres', () => {
+    // a to c: 0.2 degrees straight over the hills, or a wider loop on the expressway via b.
+    const roads = graphOf({
+      nodes: { a: { lat: 7, lon: 80 }, b: { lat: 7.1, lon: 80.1 }, c: { lat: 7, lon: 80.2 } },
+      edges: [
+        ['a', 'c', 'hill'],
+        ['a', 'b', 'expressway'],
+        ['b', 'c', 'expressway'],
+      ],
+    });
+    expect(roads.path('a', 'c')).toEqual(['a', 'b', 'c']);
+    const viaB =
+      distanceKm({ lat: 7, lon: 80 }, { lat: 7.1, lon: 80.1 }) +
+      distanceKm({ lat: 7.1, lon: 80.1 }, { lat: 7, lon: 80.2 });
+    expect(roads.roadKm('a', 'c')).toBeCloseTo(viaB, 9);
+    expect(roads.effort('a', 'c')).toBeCloseTo(viaB * PACE_FACTOR.expressway, 9);
+  });
+
   it('throws for an unknown node, because callers validate first', () => {
     expect(grid.has('nowhere')).toBe(false);
     expect(() => grid.roadKm('n00', 'nowhere')).toThrow(/Unknown road node/);
@@ -170,15 +214,50 @@ describe('planRoundTrip', () => {
     );
   });
 
-  it('finds the shortest order exactly for small trips', () => {
+  it('finds the best order exactly, never driving past a stop to come back for it', () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(fc.constantFrom(...OTHERS), { minLength: 1, maxLength: 6 }),
         (stops) => {
           const result = planRoundTrip(grid, START, stops);
           if (!result.ok) throw new Error(result.error.message);
-          const best = Math.min(...permutations(stops).map((order) => loopKm(grid, START, order)));
-          expect(result.value.roadKm).toBeLessThanOrEqual(best + 1e-9);
+          const allowed = permutations(stops).filter(
+            (order) => !drivesPastAStop(grid, START, order),
+          );
+          const best = Math.min(...allowed.map((order) => tripCost(grid, START, order)));
+          expect(drivesPastAStop(grid, START, result.value.stops)).toBe(false);
+          expect(tripCost(grid, START, result.value.stops)).toBeLessThanOrEqual(best + 1e-9);
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  it('goes round the way that ends nearer the start when both ways are equally long', () => {
+    // n03 is three towns east of the start and n10 one town north: the loop is the same either way.
+    const result = planRoundTrip(grid, START, ['n10', 'n03']);
+    expect(result.ok ? result.value.stops : null).toEqual(['n03', 'n10']);
+  });
+
+  it('never drives much further than the shortest loop to end near the start', () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.constantFrom(...OTHERS), { minLength: 1, maxLength: 6 }),
+        (stops) => {
+          const result = planRoundTrip(grid, START, stops);
+          if (!result.ok) throw new Error(result.error.message);
+          // Against the shortest loop that also never drives past a stop (the planner's rule).
+          const allowed = permutations(stops).filter(
+            (order) => !drivesPastAStop(grid, START, order),
+          );
+          const shortest = allowed.reduce((best, order) =>
+            loopKm(grid, START, order) < loopKm(grid, START, best) ? order : best,
+          );
+          const lastLeg = grid.roadKm(shortest.at(-1) ?? START, START);
+          const allowance = (LAST_LEG_WEIGHT - 1) * lastLeg;
+          expect(result.value.roadKm).toBeLessThanOrEqual(
+            loopKm(grid, START, shortest) + allowance + 1e-9,
+          );
         },
       ),
       { numRuns: 40 },
@@ -190,8 +269,9 @@ describe('planRoundTrip', () => {
     const result = planRoundTrip(grid, START, stops);
     if (!result.ok) throw new Error(result.error.message);
     expect([...result.value.stops].sort()).toEqual([...stops].sort());
-    const naive = loopKm(grid, START, stops);
-    expect(result.value.roadKm).toBeLessThanOrEqual(naive + 1e-9);
+    expect(tripCost(grid, START, result.value.stops)).toBeLessThanOrEqual(
+      tripCost(grid, START, stops) + 1e-9,
+    );
   });
 
   it('visits a stop on the way instead of passing it and doubling back', () => {

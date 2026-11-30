@@ -35,9 +35,11 @@ source of truth; this table is for humans):
 Fonts, added 2026-11-29 (ADR-0018): `@fontsource/instrument-serif` 5.3.0 and
 `@fontsource-variable/atkinson-hyperlegible-next` 5.3.0, both SIL OFL, no install scripts.
 
+Data and Workers testing, added 2026-11-29 (ADR-0021): `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11
+and `@cloudflare/vitest-plugin` 1.9.2 (which replaces `@cloudflare/vitest-pool-workers`).
+
 Not installed yet (added with the phase that needs them, so knip stays clean): React and
-`@astrojs/react`, Drizzle, Better Auth, GSAP, `@cloudflare/vitest-pool-workers`,
-`size-limit`, Lighthouse CI, Stryker.
+`@astrojs/react`, Better Auth, GSAP, `size-limit`, Lighthouse CI, Stryker.
 
 ## ADR-0002 · TypeScript 6.0, not 7.0 (2026-11-28)
 
@@ -53,6 +55,8 @@ wins. TS 6 also no longer auto-includes `@types/*`, so `tsconfig.json` lists `"t
 **Why.** `@cloudflare/vitest-pool-workers@0.23` (needed for repository contract tests against real D1
 in Miniflare, `AGENTS.md` §10.4) has a peer range of `vitest ^4.1`.
 **Revisit** when the pool supports Vitest 5.
+**Update 2026-11-29.** The pool was replaced by `@cloudflare/vitest-plugin` (ADR-0021), whose peer
+range is `vitest ^4.1 || ^5`. The reason for staying on 4 is gone; the move to 5 is its own change.
 
 ## ADR-0004 · pnpm 11 supply-chain settings (2026-11-28)
 
@@ -266,3 +270,201 @@ Dependabot ignores its major updates; minor and patch updates still arrive.
 tooling) does not have, and the compiler would not catch it. Dependabot's first PR proposed 24 to 26
 and was closed for this reason.
 **Revisit** when `.nvmrc` moves to the next Node LTS: bump `@types/node` in the same change.
+
+## ADR-0021 · Slice 1b: the trip enquiry, end to end (2026-11-29)
+
+**Decision.** The enquiry form after the map, three steps (when, who, how to reach you), saved to D1
+and confirmed with the ticket stub. The pieces:
+
+- **One use case, `SubmitEnquiry`, in a fixed order.** Kill switch → per-visitor rate limits →
+  domain validation → Turnstile → daily quota → save. Validation comes before Turnstile because
+  tokens are single use: a typo must not cost the visitor a new challenge. Every refusal is a typed
+  `Result` error that the endpoint maps to one status code (`toResponse`, exhaustive).
+- **D1 through Drizzle.** The schema lives in `src/infrastructure/db/schema.ts`; `pnpm db:generate`
+  writes SQL to `drizzle/`, which Wrangler applies (`migrations_dir`). Contact details get columns
+  (the admin will filter on them); the trip is one JSON column, typed by the schema.
+- **Idempotency in the database.** Each form fill carries a UUID that is unique in `enquiries`. The
+  insert uses `ON CONFLICT DO NOTHING`, then a re-read tells a double submit (return the first
+  reference) from a reference collision (draw a new one, up to three times). No error-message
+  parsing, no application locks.
+- **References.** Brand initials (from `brand.config.ts`, so a rebrand changes them), a dash, and six
+  characters from a 25-character alphabet with no lookalikes (no B/8, I/1, L, O/0, S/5, Z/2): about
+  244 million codes, drawn from CSPRNG bytes with rejection sampling so no character is favoured.
+  A reference is for humans; it unlocks nothing.
+- **Rate limits.** Strict fixed windows in D1 (5 per 10 minutes, 20 per day) keyed by an HMAC of the
+  visitor's IP with `IP_HASH_SECRET`, so raw addresses are never stored. One upsert per hit returns
+  the new count, so simultaneous hits cannot all slip through. The daily breaker
+  (`ENQUIRY_DAILY_LIMIT`) stops new writes well before D1's free-tier limit.
+- **Turnstile.** Explicit render, loaded only when the visitor reaches step 3, with action `enquiry`.
+  If Send is pressed before the check finishes, the send is queued and goes out when it does. The
+  server checks the action when present (test keys omit it) and the hostname when
+  `TURNSTILE_HOSTNAMES` is set. Any error or timeout counts as unavailable, never as passed.
+- **Configuration that fails small.** `parseEnquiryConfig` runs only when an enquiry arrives. Missing
+  or invalid secrets switch enquiries off (503, and the form offers email) and log the bad key
+  names, never their values; the rest of the site keeps working.
+- **The `mailto` fallback** percent-encodes each part with `encodeURIComponent`, not
+  `URLSearchParams`, which turns spaces into `+` that mail apps then show literally.
+- **Contract tests in workerd.** `@cloudflare/vitest-plugin` replaces the planned
+  `vitest-pool-workers` (renamed upstream). `vitest.workers.config.ts` runs the same repository and
+  rate-limiter contracts against the in-memory fakes (in Node) and against a local D1 built from
+  `drizzle/` (in workerd), so the fakes the unit tests rely on cannot drift.
+- **`tsc --noEmit` joins `pnpm typecheck`.** `astro check` did not report a type error in a plain
+  `.ts` test file, so the compiler now checks every file too.
+
+**Why.** It follows `AGENTS.md` §5–§11 for the first form that stores personal data: parse at the
+boundary, rules in the domain, side effects behind ports, and every failure designed and in voice.
+**Placeholders.** The D1 `database_id` in `wrangler.jsonc` is a dummy until the first deploy creates
+the real database (`wrangler login`, then `wrangler d1 create hansika-travels`; the builder runs
+these). The Turnstile site key defaults to Cloudflare's test key. The privacy text is demo copy.
+**Not done yet.** The Workers Rate Limiting binding as a cheap first filter (its docs do not say
+whether the Free plan includes it, so it waits on checking, §2.9); pruning old rate-limit windows,
+the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a real number, §2.5); how
+the public demo treats personal data (the builder decides before the first deploy).
+**Update 2026-11-30, after the fresh-context review of PR #5.** The review found that the D1 rate
+limiter wrote a row for every request before any bot check, so bots could spend D1's daily write
+quota. Changes:
+
+- The order is now kill switch → validation (pure) → Turnstile → D1 rate limits → daily quota →
+  save. Nothing writes to D1 before a solved token.
+- The counter upsert has `WHERE count <= limit`, so once a visitor is refused nothing more is
+  written in that window.
+- Visitors are counted by address, with IPv6 per /64 (`visitor-key.ts`). The limits are 3 per 10
+  minutes and 10 per day, because a person sends one or two and a lower cap makes the daily breaker
+  harder to trip on purpose.
+- Turnstile fails closed on configuration. Cloudflare's test secrets work only where `.dev.vars` sets
+  `ALLOW_TEST_TURNSTILE=true`. A real secret needs `TURNSTILE_HOSTNAMES` and a matching action.
+  Otherwise enquiries switch off.
+- Names and messages refuse bidi controls. Joiners (ZWJ, ZWNJ) stay allowed for Sinhala, Tamil and
+  other scripts.
+- Every failure, including a failed person check or a rate limit, offers the email fallback, and
+  that email now carries the whole trip. Any edit starts a new idempotency key, so a resend after a
+  lost reply is not mistaken for a repeat of the earlier answers.
+
+## ADR-0022 · Security scanner exceptions are narrow and written down (2026-11-29)
+
+**Decision.** Two exceptions, each scoped to one thing and recorded where the tool reads it:
+
+- **pnpm override for esbuild under drizzle-kit.** `drizzle-kit` 0.31.11 (latest stable) still uses
+  the deprecated `@esbuild-kit/esm-loader`, whose `core-utils` pins `esbuild` 0.18.20
+  (GHSA-67mh-4wv8-2f99, moderate: a website can read responses from esbuild's development server,
+  fixed in 0.25.0). `pnpm-workspace.yaml` overrides only `@esbuild-kit/core-utils>esbuild` to the
+  patched `^0.25.12` that drizzle-kit already uses. Checked: `pnpm db:generate` still loads the
+  TypeScript config and schema, and `pnpm audit` is clean.
+- **gitleaks allowlist for one fake UUID.** The fixture idempotency key in the first slice 1b commit
+  matched `generic-api-key` (a random-looking value next to the word "key"). The fixture now uses
+  `00000000-0000-4000-8000-000000000001`, and `.gitleaks.toml` allow-lists only the old literal so
+  that commit passes under any merge method. A fingerprint in `.gitleaksignore` would not survive a
+  rebase merge. History was not rewritten.
+
+- **No Subresource Integrity for Turnstile.** `AGENTS.md` §11.6 asks for SRI on any unavoidable
+  external script. Turnstile's `api.js` changes without notice and Cloudflare does not support
+  pinning it, so an integrity hash would break the form. Instead the CSP allows only
+  `https://challenges.cloudflare.com` (for `script-src` and `frame-src`), the script loads only on
+  the form's last step, and the server verifies every token. (`upgrade-insecure-requests`, also in
+  §11.6's sample policy, is not sent yet; it predates this PR and HSTS covers transport.)
+
+**Why.** Suppressing a whole advisory, rule or path would hide future findings. An override that
+removes the vulnerable version, and an allowlist of one exact value, hide nothing else.
+**Revisit.** Remove the override when a stable drizzle-kit drops `@esbuild-kit` (1.0 is in release
+candidates). Switch `.gitleaks.toml` to `[[allowlists]]` when gitleaks-action runs gitleaks 8.25 or
+newer.
+
+## ADR-0024 · The public demo keeps no enquiries (2026-11-30)
+
+**Decision.** With `DEMO_MODE=true`, `createContainer` wires a `demoEnquiryRepository` (a Null
+Object) instead of the D1 one. Enquiries pass every check as on the real site (validation,
+Turnstile, rate limits), then the repository answers `not_kept` and keeps nothing. The use case
+returns `kept: false`, the endpoint passes it on, and the page says so twice: under the consent box
+("This is the demo, so nothing you send here is saved or read by anyone") and on the ticket ("Demo
+ticket … nothing was sent or saved and nobody will be in touch"). Only the hashed rate-limit counters
+are written.
+**Why.** The builder chose this over storing demo enquiries behind a "use made-up details" notice
+with a daily purge. A notice does not stop people typing real details, and the public demo admin
+(Phase 5) would then show strangers' details to anyone. A scheduled delete job in code the owner
+forks could also wipe real enquiries if a flag were set wrong, quietly. Keeping nothing is the
+strongest form of data minimisation (`AGENTS.md` §11.8), and the demo's privacy text is simply true.
+**Trade-off.** The live demo does not exercise the D1 save; the contract tests run it against real
+D1 in workerd, and the owner's fork runs it in production. The opposite mistake, a fork left in demo
+mode, shows at once (banner and ticket), and `docs/HANDOVER.md` checks it with a test enquiry.
+**Supersedes** the "not done yet" note on demo data in ADR-0021.
+
+## ADR-0025 · Places in one file, and routes a driver would pick (2026-11-30)
+
+**Decision.**
+
+- **`places.config.ts`** (next to `brand.config.ts`) lists the places offered on the map: id, name
+  and which side the label sits. Each id names a town on the road sketch, which gives the pin its
+  position, so coordinates are written once. The server checks enquiries against the same list. Unit
+  tests fail on an id that is not on the sketch, a duplicate, a name that would run into another
+  label or pin, or a drawn trip that leaves the island. The domain may not import it
+  (dependency-cruiser). From Phase 2 the admin will edit this list, choosing from the towns on the
+  sketch; the map will then render on demand with edge caching instead of at build time.
+- **"Select all" and "Clear all"** above the list. They stay enabled, because disabling the button
+  that has focus would drop a keyboard user's place; the live count announces the result.
+- **Corridor pace.** Each corridor is `expressway` (0.5), `main` (1) or `hill` (1.6): a rough
+  multiplier on its length, used only to choose routes and never shown as a time. Marked so far: the
+  airport expressway (E03), the Southern Expressway (E01) from Colombo to Galle and from Matara to
+  Hambantota, and the winding roads between Kandy, Nuwara Eliya, Ella and Wellawaya. Kilometres
+  stay real distances.
+- **Order.** Held–Karp dynamic programming finds the exact best order for up to 13 stops (all of
+  today's places take about 10 ms); a heuristic (nearest neighbour, then 2-opt) runs above that. It
+  minimises driving effort, with the drive back to the airport counted one and a half times (guests
+  fly home that day), and it never drives past a stop to come back for it later: that rule is part of
+  the search, not a fix afterwards, so the result stays exact.
+- **There and back.** A road the trip drives twice is drawn twice, side by side, the second pass on
+  its own left (Sri Lanka drives on the left), or on its right where the left would be the sea.
+- **Ways out of the hills** (added after the second review). The sketch gains the A4 (Colombo,
+  Avissawella, Ratnapura, Balangoda, Beragala, down to Wellawaya), the A16 from Beragala to
+  Bandarawela and on to Ella, and the A7 (Avissawella, Hatton, Nuwara Eliya). Routes and towns were
+  checked against Wikipedia's road and town articles; the climbs are `hill` pace.
+
+**Why.** The builder found the drawn route questionable. With every place picked, the old shortest
+loop went south first and ended with a 330 km drive from Jaffna to the airport, and roads driven
+twice were drawn on top of each other. Without paces, the sketch also sent airport → Yala through
+Kandy, Nuwara Eliya and Ella, a drive no local would choose. Now every place at once runs clockwise
+from Anuradhapura and ends at Colombo, 28 km from the airport, for the same 1,446 km. A second look
+(Sigiriya, Kandy, Nuwara Eliya, Ella, Colombo) still drove back from Ella through Nuwara Eliya and
+Kandy, twin lines over the hills, because the only road out of the hills on the sketch went through
+Kandy. With the A4 it comes down through Ratnapura to Colombo, as drivers do, and the hill country
+becomes a loop; tests now fail if those trips drive a hill road twice. Kandy, Nuwara Eliya and Ella
+alone now go round the other way (Ella first, Kandy last), because the loop ends nearest the
+airport.
+**Revisit** the paces and the last-leg weight with the owner, who knows the roads; both are single
+constants (`PACE_FACTOR`, `LAST_LEG_WEIGHT`). The Central Expressway is not marked yet.
+
+## ADR-0026 · One phone field, with the country picked beside it (2026-11-30)
+
+**Decision.** The phone field is one box: a **country button** showing the picked flag and calling
+code ("Country" and an empty flag outline until then), then the number. The button opens a list of
+every region with its flag, English name and code, and a search box at the top. Typing narrows the
+list by any word of the name, accents ignored ("cote" finds Côte d'Ivoire), by a few other names
+("uk", "usa", "turkey"), by region code or by calling code ("+94"). The search box is a combobox
+that owns the listbox: arrow keys move, Enter picks, Escape closes and returns to the button, and
+a letter typed on the button opens the list already searching. Picking moves focus to the number.
+The client turns country plus number into one international number, dropping the national prefix,
+and shows it ("We'll use +94 771234567") so a wrong country or a stray digit is easy to spot. A
+number typed or autofilled with + or 00 picks its own country and loses the code from the box; for
+a code several regions share, the picked region stays if it has the code, otherwise the code's
+main region (the US for +1) is used. Nothing is guessed: no country is picked until the visitor
+picks one or types a +. The server is unchanged: it still requires E.164.
+
+**Data.** `scripts/generate-calling-codes.ts` takes codes, national prefixes (the UK's 0, Russia's 8) and each shared code's main region from Google's libphonenumber metadata at a pinned release
+(v9.0.43, fetched by commit). `scripts/generate-flags.ts` copies the 245 flags from flag-icons (MIT) at a pinned commit
+(v7.6.0) into `public/flags/`, 1.7 MB in all, each loaded lazily only when its row scrolls into
+view. Both scripts write nothing unless the download matches a reviewed SHA-256 (CodeQL rightly
+flags network data written to files; this makes it data someone has read, and a moved tag or a
+compromised upstream stops the script). The flag script also refuses any SVG with script, event
+handlers, foreign objects, entities or outside links;
+the page shows them only through `<img>`, which never runs SVG script, and static files carry the
+site's CSP.
+
+**Why.** Revised after the builder's review: the first version (a text input with a native
+`<datalist>`, then a separate Number field) read as two fields, and the picked country stayed an
+editable text. The builder asked for one phone field with a country dropdown showing flag, name
+and code. A customizable `<select>` (`appearance: base-select`) would show the flags natively, but
+it has no search box, which 245 regions need on a phone, and Firefox does not support it, so this
+is a small custom widget instead. Flags are SVG files rather than emoji: Windows shows emoji flags
+as two letters, and the design rules out emoji as icons. Guessing the country from the browser's
+language was rejected: a wrong guess would quietly turn a German number into an American one.
+**Placement.** The hint sits above the box. The list opens below it inside the form (no step
+clips it), so it needs no top-layer positioning. The number keeps `autocomplete="tel"`.

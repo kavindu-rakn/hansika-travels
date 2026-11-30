@@ -16,8 +16,8 @@ type RouteAccess =
   { readonly kind: 'public' } | { readonly kind: 'session'; readonly roles: readonly Role[] };
 
 /**
- * Rate-limit classes. Declared now so every route has one; enforcement arrives with the rate
- * limiter in the first vertical slice (ADR-0007).
+ * Rate-limit classes. `public-form` is enforced by the use case's strict D1 counters (per hashed
+ * visitor); the others are declared so every route has one and are enforced as they gain writers.
  */
 type RateLimitClass = 'none' | 'public-read' | 'public-form' | 'login' | 'admin-write';
 
@@ -83,6 +83,19 @@ export const ROUTES: readonly RouteSpec[] = [
     access: PUBLIC,
     rateLimit: 'public-read',
     csrf: 'not-applicable',
+    cache: 'no-store',
+    kind: 'json',
+    indexable: false,
+  },
+  {
+    pattern: '/api/enquiries',
+    description: 'Trip enquiries from the public site (Turnstile, rate limited, idempotent)',
+    source: 'page',
+    methods: ['POST'],
+    render: 'on-demand',
+    access: PUBLIC,
+    rateLimit: 'public-form',
+    csrf: 'origin-check',
     cache: 'no-store',
     kind: 'json',
     indexable: false,

@@ -10,15 +10,22 @@
  *   middleware sends ON_DEMAND_HTML_CSP_DIRECTIVES as a header. Browsers enforce both policies.
  * - JSON responses never render, so they get API_CSP_DIRECTIVES, which allows nothing.
  *
- * Add an origin only when something actually loads from it (for example Turnstile in the first
- * slice). Never add 'unsafe-inline' or 'unsafe-eval'.
+ * Add an origin only when something actually loads from it. Never add 'unsafe-inline' or
+ * 'unsafe-eval'.
  */
+
+/** Cloudflare Turnstile loads its script and renders its widget in a frame from here. */
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+
+/** Script sources besides Astro's own hashes (astro.config.ts passes these to `scriptDirective`). */
+export const SCRIPT_SOURCES = ["'self'", TURNSTILE_ORIGIN] as const;
 
 export const META_CSP_DIRECTIVES = [
   "default-src 'self'",
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
+  `frame-src ${TURNSTILE_ORIGIN}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

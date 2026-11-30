@@ -1,7 +1,8 @@
 import { createRoadGraph, type RoadGraph } from '../../domain/journey/road-graph';
 import { planRoundTrip, type RoundTrip } from '../../domain/journey/round-trip';
 import { siteCopy } from '../content/site-copy';
-import { project, routeLine } from '../map/geometry';
+import { project, routeLine, separateRepeats } from '../map/geometry';
+import { onLand } from '../map/land';
 import { AIRPORT, PLACES } from '../map/places';
 import { ROAD_NETWORK } from '../map/roads';
 
@@ -12,6 +13,8 @@ import { ROAD_NETWORK } from '../map/roads';
  */
 
 const DRAW_MS = 1900;
+/** Map units between the two passes of a road driven twice: the 3-unit line, plus a clear gap. */
+const REPEAT_GAP = 4.6;
 const copy = siteCopy.planner;
 const nameOf = new Map(PLACES.map((place) => [place.id, place.name]));
 
@@ -84,6 +87,16 @@ function sync(parts: Parts): void {
         : copy.picked(chosen.size);
 }
 
+/**
+ * Ticks or unticks every place, then sends one change event so the route, the count and the
+ * enquiry form's summary all update once. The buttons stay enabled: disabling the one that has
+ * focus would drop a keyboard user's place on the page. The count is announced by `sync`.
+ */
+function setAll(parts: Parts, checked: boolean): void {
+  for (const box of parts.boxes) box.checked = checked;
+  parts.boxes[0]?.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function listItem(text: string, number?: number): HTMLLIElement {
   const item = document.createElement('li');
   if (number === undefined) {
@@ -114,7 +127,12 @@ function drawRoute(parts: Parts, graph: RoadGraph): void {
   if (!planned.ok) return;
   const trip = planned.value;
   const line = routeLine(
-    trip.legs.map((leg) => leg.map((id) => project(ROAD_NETWORK.nodes[id] ?? AIRPORT))),
+    separateRepeats(
+      trip.legs,
+      (id) => project(ROAD_NETWORK.nodes[id] ?? AIRPORT),
+      REPEAT_GAP,
+      onLand,
+    ),
   );
   parts.line.setAttribute('d', line.d);
   parts.line.setAttribute('visibility', 'visible');
@@ -145,10 +163,19 @@ export function initTripPlanner(): void {
   const parts = root === null ? undefined : findParts(root);
   const graph = createRoadGraph(ROAD_NETWORK);
   if (root === null || parts === undefined || !graph.ok) return;
-  root.querySelector('[data-needs-script]')?.removeAttribute('hidden');
+  root.querySelectorAll('[data-needs-script]').forEach((part) => {
+    part.removeAttribute('hidden');
+  });
   root.addEventListener('change', () => {
     clearRoute(parts);
     sync(parts);
+  });
+  // "Select all, then untick a few" is quicker than ticking ten (most round trips see most places).
+  root.querySelector('[data-select-all]')?.addEventListener('click', () => {
+    setAll(parts, true);
+  });
+  root.querySelector('[data-clear-all]')?.addEventListener('click', () => {
+    setAll(parts, false);
   });
   parts.map.addEventListener('click', (event) => {
     const pin =

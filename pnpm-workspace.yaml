@@ -23,3 +23,10 @@ allowBuilds:
   esbuild: true
   # Downloads Cloudflare's local Workers runtime. Needed by `astro dev` and wrangler.
   workerd: true
+
+# Security overrides. Each names the advisory and when it can go (docs/DECISIONS.md ADR-0022).
+overrides:
+  # drizzle-kit 0.31 (latest stable) still uses the deprecated @esbuild-kit loader, which pins
+  # esbuild 0.18.20 (GHSA-67mh-4wv8-2f99, fixed in 0.25.0). Give it the patched esbuild that
+  # drizzle-kit itself already uses. Remove when a stable drizzle-kit drops @esbuild-kit.
+  '@esbuild-kit/core-utils>esbuild': '^0.25.12'

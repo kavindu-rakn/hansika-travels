@@ -117,6 +117,64 @@ export function hillContours(): Point[][] {
   });
 }
 
+const edgeKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** The unit vector to the left of travelling from `a` to `b` (SVG y points down, north is up). */
+function leftOf([ax, ay]: Point, [bx, by]: Point): Point {
+  const length = Math.hypot(bx - ax, by - ay) || 1;
+  return [(by - ay) / length, -(bx - ax) / length];
+}
+
+/** Moves the inner points of one leg off the road by each neighbouring segment's offset. */
+function shiftLeg(points: readonly Point[], offsets: readonly number[]): Point[] {
+  return points.map((point, k) => {
+    if (k === 0 || k === points.length - 1) return point;
+    const [before, after] = [pick(points, k - 1, false), pick(points, k + 1, false)];
+    const [inX, inY] = leftOf(before, point);
+    const [outX, outY] = leftOf(point, after);
+    const [oIn, oOut] = [offsets[k - 1] ?? 0, offsets[k] ?? 0];
+    return [point[0] + (inX * oIn + outX * oOut) / 2, point[1] + (inY * oIn + outY * oOut) / 2];
+  });
+}
+
+/**
+ * The offset for a second pass along a → b: `gap` to the left if that stays where `fits` allows
+ * (on land), else to the right, else none at all (drawn on top of the first pass).
+ */
+function sideFor(a: Point, b: Point, gap: number, fits: (point: Point) => boolean): number {
+  const [nx, ny] = leftOf(a, b);
+  const sideFits = (offset: number): boolean =>
+    [0.25, 0.5, 0.75].every((t) =>
+      fits([a[0] + (b[0] - a[0]) * t + nx * offset, a[1] + (b[1] - a[1]) * t + ny * offset]),
+    );
+  return [gap, -gap].find(sideFits) ?? 0;
+}
+
+/**
+ * Turns legs of node ids into points, drawing any road the trip has already driven (out to Jaffna
+ * and back, say) `gap` units beside the first pass, so two lines read as "there and back" where
+ * one would hide it. The second pass keeps to its left, as Sri Lanka drives on the left, unless
+ * that side is in the sea (`fits` says no), when it takes the right. Leg ends stay on their stops.
+ */
+export function separateRepeats(
+  legs: readonly (readonly string[])[],
+  pointOf: (id: string) => Point,
+  gap: number,
+  fits: (point: Point) => boolean = () => true,
+): Point[][] {
+  const driven = new Set<string>();
+  return legs.map((leg) => {
+    const points = leg.map(pointOf);
+    const offsets = leg.slice(1).map((to, i) => {
+      const key = edgeKey(leg[i] ?? to, to);
+      const repeat = driven.has(key);
+      driven.add(key);
+      return repeat ? sideFor(pick(points, i, false), pick(points, i + 1, false), gap, fits) : 0;
+    });
+    return shiftLeg(points, offsets);
+  });
+}
+
 export interface RouteLine {
   /** SVG path data for the whole round trip. */
   readonly d: string;

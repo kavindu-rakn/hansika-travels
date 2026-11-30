@@ -1,10 +1,12 @@
 import type { RoadNetwork } from '../../domain/journey/road-graph';
 
 /**
- * A coarse sketch of the island's main road corridors, used only to draw the rough shape of a
- * trip so that lines never cross the sea (docs/DESIGN.md, "Routes"). It is not navigation data:
- * real routes change with traffic, weather and detours. Node ids that match a place id in
- * `places.ts` (and `airport`) are the stops; the rest are towns and junctions on the way.
+ * A coarse sketch of the island's main road corridors, used only to draw the rough shape of a trip
+ * so that lines never cross the sea (docs/DESIGN.md, "Routes"). Each corridor has a rough pace
+ * (expressway, main road or winding hill road; ADR-0025), so a trip follows the roads a driver
+ * would pick rather than the fewest kilometres. It is not navigation data:
+ * real routes change with traffic, weather and detours. Nodes are towns and junctions; the places
+ * offered to visitors (places.config.ts) and `airport` name a node here, which places their pin.
  *
  * tests/unit/ui/island-map.test.ts checks that every corridor, and the smoothed route between
  * every pair of stops, stays inside the island outline.
@@ -44,24 +46,35 @@ export const ROAD_NETWORK: RoadNetwork = {
     kandy: { lat: 7.291, lon: 80.634 },
     kegalle: { lat: 7.253, lon: 80.346 },
     nuwara: { lat: 6.95, lon: 80.789 },
+    // Towns on the A4 and A7, from their Wikipedia coordinates (checked 2026-11-30).
+    avissawella: { lat: 6.953, lon: 80.218 },
+    ratnapura: { lat: 6.681, lon: 80.402 },
+    balangoda: { lat: 6.65, lon: 80.683 },
+    beragala: { lat: 6.764, lon: 80.915 },
+    bandarawela: { lat: 6.833, lon: 80.983 },
+    hatton: { lat: 6.89, lon: 80.598 },
   },
   edges: [
-    ['airport', 'colombo'],
+    // Colombo–Katunayake Expressway (E03).
+    ['airport', 'colombo', 'expressway'],
     ['airport', 'kurunegala'],
     ['colombo', 'kegalle'],
     ['kegalle', 'kandy'],
-    ['colombo', 'kalutara'],
-    ['kalutara', 'hikkaduwa'],
-    ['hikkaduwa', 'galle'],
+    // The Southern Expressway (E01) runs inland of these coast corridors, Colombo to Galle.
+    ['colombo', 'kalutara', 'expressway'],
+    ['kalutara', 'hikkaduwa', 'expressway'],
+    ['hikkaduwa', 'galle', 'expressway'],
     ['galle', 'galleEast'],
     ['galleEast', 'mirissa'],
     ['mirissa', 'matara'],
-    ['matara', 'hambantotaWest'],
-    ['hambantotaWest', 'hambantota'],
+    // …and on from Matara to Hambantota.
+    ['matara', 'hambantotaWest', 'expressway'],
+    ['hambantotaWest', 'hambantota', 'expressway'],
     ['hambantota', 'tissamaharama'],
     ['tissamaharama', 'yala'],
     ['tissamaharama', 'wellawaya'],
-    ['wellawaya', 'ella'],
+    // Up the Ella Gap: winding.
+    ['wellawaya', 'ella', 'hill'],
     ['wellawaya', 'monaragala'],
     ['monaragala', 'arugam'],
     ['arugam', 'eastCoast'],
@@ -83,8 +96,23 @@ export const ROAD_NETWORK: RoadNetwork = {
     ['kurunegala', 'kandy'],
     ['dambulla', 'matale'],
     ['matale', 'kandy'],
-    ['kandy', 'nuwara'],
-    ['nuwara', 'ella'],
+    // Hill country roads: beautiful and slow.
+    ['kandy', 'nuwara', 'hill'],
+    ['nuwara', 'ella', 'hill'],
     ['kurunegala', 'anuradhapura'],
+    // The A4 from Colombo through Avissawella, Ratnapura and Balangoda, climbing to Beragala and
+    // dropping through Koslanda to Wellawaya: the usual way down from the hills to Colombo, so a
+    // trip ending in Colombo need not drive back through Kandy.
+    ['colombo', 'avissawella'],
+    ['avissawella', 'ratnapura'],
+    ['ratnapura', 'balangoda'],
+    ['balangoda', 'beragala', 'hill'],
+    ['beragala', 'wellawaya', 'hill'],
+    // The A16 from Beragala past Haputale to Bandarawela, then on to Ella.
+    ['beragala', 'bandarawela', 'hill'],
+    ['bandarawela', 'ella', 'hill'],
+    // The A7 from Avissawella through Kitulgala and Hatton up to Nuwara Eliya.
+    ['avissawella', 'hatton', 'hill'],
+    ['hatton', 'nuwara', 'hill'],
   ],
 };

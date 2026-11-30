@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['tests/{unit,security,integration,contract}/**/*.test.ts'],
+    // Tests that need workerd and real bindings run under vitest.workers.config.ts instead.
+    exclude: ['**/node_modules/**', 'tests/**/*.workers.test.ts'],
     environment: 'node',
     // Property-based tests get a fixed seed in CI so failures are reproducible.
     sequence: { shuffle: false },
