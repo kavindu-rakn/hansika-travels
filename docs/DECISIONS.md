@@ -449,9 +449,12 @@ main region (the US for +1) is used. Nothing is guessed: no country is picked un
 picks one or types a +. The server is unchanged: it still requires E.164.
 
 **Data.** `scripts/generate-calling-codes.ts` takes codes, national prefixes (the UK's 0, Russia's 8) and each shared code's main region from Google's libphonenumber metadata at a pinned release
-(v9.0.43). `scripts/generate-flags.ts` copies the 245 flags from flag-icons (MIT) at a pinned commit
+(v9.0.43, fetched by commit). `scripts/generate-flags.ts` copies the 245 flags from flag-icons (MIT) at a pinned commit
 (v7.6.0) into `public/flags/`, 1.7 MB in all, each loaded lazily only when its row scrolls into
-view. It refuses any SVG with script, event handlers, foreign objects, entities or outside links;
+view. Both scripts write nothing unless the download matches a reviewed SHA-256 (CodeQL rightly
+flags network data written to files; this makes it data someone has read, and a moved tag or a
+compromised upstream stops the script). The flag script also refuses any SVG with script, event
+handlers, foreign objects, entities or outside links;
 the page shows them only through `<img>`, which never runs SVG script, and static files carry the
 site's CSP.
 

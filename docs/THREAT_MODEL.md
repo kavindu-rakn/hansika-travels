@@ -152,6 +152,7 @@ injection (if export is added) · race conditions.
   `places.config.ts`, still checked server side; the phone field's country picker changes only
   how the client builds the number, which the server still validates (ADR-0026).
 - 2026-11-30 · v0.5 · The phone field's flags are third-party SVGs served from our own origin
-  (ADR-0026). Supply-chain tampering is held off by a pinned commit, a generator that refuses any
+  (ADR-0026). Supply-chain tampering is held off by a pinned commit, a reviewed SHA-256 that both
+  data generators (flags and calling codes) check before writing anything, a generator that refuses any
   SVG with script, handlers, foreign objects, entities or outside links, display only through
   `<img>` (never runs SVG script), and the site CSP on every static file. No new data flows.

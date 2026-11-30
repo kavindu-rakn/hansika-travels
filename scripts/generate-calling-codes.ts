@@ -4,13 +4,21 @@
  * release, so the phone field's country list is sourced rather than typed from memory
  * (AGENTS.md §2.6, ADR-0026).
  *
- * Run: node scripts/generate-calling-codes.ts, then pnpm format. Bump RELEASE to a release at
- * least two weeks old when calling codes change (rare), and update CREDITS.md.
+ * The download must match a reviewed SHA-256 before anything is written, so the file this writes
+ * only ever comes from data someone has read (a tag can be moved; a commit and a hash cannot).
+ *
+ * Run: node scripts/generate-calling-codes.ts, then pnpm format. When calling codes change (rare),
+ * move RELEASE and COMMIT to a release at least two weeks old, review the upstream diff, set
+ * SHA256 to the digest the script reports, and update CREDITS.md.
  */
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const RELEASE = 'v9.0.43';
-const SOURCE = `https://raw.githubusercontent.com/google/libphonenumber/${RELEASE}/resources/PhoneNumberMetadata.xml`;
+/** The commit RELEASE's tag points at. */
+const COMMIT = '86ea33cee5c22ab7e23b3de368e7cc7fa439a2b7';
+const SHA256 = '5bbfb6f2e63ba1131fc867cd1cf48aa131047772523723a10c230db12fb6e2df';
+const SOURCE = `https://raw.githubusercontent.com/google/libphonenumber/${COMMIT}/resources/PhoneNumberMetadata.xml`;
 const OUTPUT = 'src/ui/content/calling-codes.ts';
 /** Each territory's opening tag; its attributes come in no fixed order. */
 const TERRITORY_TAG = /<territory\s[^>]*>/g;
@@ -33,7 +41,13 @@ function rowOf(tag: string): Row | undefined {
 
 const response = await fetch(SOURCE);
 if (!response.ok) throw new Error(`Could not fetch ${SOURCE}: HTTP ${String(response.status)}`);
-const xml = await response.text();
+const bytes = new Uint8Array(await response.arrayBuffer());
+const digest = createHash('sha256').update(bytes).digest('hex');
+if (digest !== SHA256)
+  throw new Error(
+    `The download is not the reviewed file (SHA-256 ${digest}). Nothing was written. Review the upstream change, then update SHA256.`,
+  );
+const xml = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 const rows = [...xml.matchAll(TERRITORY_TAG)]
   .map(([tag]) => rowOf(tag))
   .filter((row) => row !== undefined)

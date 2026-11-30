@@ -3,18 +3,23 @@
  * into public/flags/, from the flag-icons project (MIT) at a pinned commit, so the flags are
  * self-hosted (AGENTS.md §11.6) and sourced rather than drawn from memory (ADR-0026).
  *
- * Each file is refused unless it is a plain SVG: no script, event handlers, foreign objects or
- * links outside the file. Pages only ever show them through <img>, which never runs SVG script,
- * and static files carry the site's CSP; this check keeps a compromised upstream out of the repo.
+ * Nothing is written unless every download passes two checks. Each file must be a plain SVG: no
+ * script, event handlers, foreign objects, entities or links outside the file. And the whole set
+ * (each region with its file, then the licence) must match a reviewed SHA-256, so the repository
+ * only ever receives files someone has looked at. Pages show the flags only through <img>, which
+ * never runs SVG script, and static files carry the site's CSP.
  *
- * Run: node scripts/generate-flags.ts. Bump COMMIT to a release at least two weeks old, and update
- * CREDITS.md.
+ * Run: node scripts/generate-flags.ts. To move to a newer release (at least two weeks old), change
+ * COMMIT, review the upstream diff, set SHA256 to the digest the script reports, and update
+ * CREDITS.md. A change to the region list changes the digest too.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 /** flag-icons v7.6.0 (released 2026-10-15). */
 const COMMIT = '0d8909b00aa8418802a5abf2afa82356b129a7ef';
-const SOURCE = `https://raw.githubusercontent.com/lipis/flag-icons/${COMMIT}/flags/4x3`;
+const SHA256 = '60e5bd8603481cceb99b185e18c2d7235b680f0571cd66d3284b3e57b93f9843';
+const SOURCE = `https://raw.githubusercontent.com/lipis/flag-icons/${COMMIT}`;
 const REGIONS_FILE = 'src/ui/content/calling-codes.ts';
 const OUTPUT = 'public/flags';
 const MAX_BYTES = 256 * 1024;
@@ -35,35 +40,49 @@ const regions = [...readFileSync(REGIONS_FILE, 'utf8').matchAll(/\['([A-Z]{2})'/
 if (regions.length < 240)
   throw new Error(`Only ${String(regions.length)} regions in ${REGIONS_FILE}`);
 
-async function flagFor(region: string): Promise<string> {
-  const url = `${SOURCE}/${FILE_NAME[region] ?? region.toLowerCase()}.svg`;
-  const response = await fetch(url);
-  if (!response.ok)
-    throw new Error(`No flag for ${region}: HTTP ${String(response.status)} ${url}`);
-  const svg = await response.text();
-  if (!svg.trimStart().startsWith('<svg') || svg.length > MAX_BYTES)
+async function download(path: string): Promise<Uint8Array> {
+  const response = await fetch(`${SOURCE}/${path}`);
+  if (!response.ok) throw new Error(`Could not fetch ${path}: HTTP ${String(response.status)}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function flagFor(region: string): Promise<Uint8Array> {
+  const bytes = await download(`flags/4x3/${FILE_NAME[region] ?? region.toLowerCase()}.svg`);
+  const svg = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  if (!svg.trimStart().startsWith('<svg') || bytes.length > MAX_BYTES)
     throw new Error(`The flag for ${region} is not a plain SVG of a sensible size.`);
   const unsafe = UNSAFE.find((pattern) => pattern.test(svg));
   if (unsafe !== undefined) throw new Error(`The flag for ${region} matches ${String(unsafe)}.`);
-  return svg;
+  return bytes;
 }
 
-mkdirSync(OUTPUT, { recursive: true });
-let bytes = 0;
+// Download and check everything first; write only once the whole set is the reviewed one.
+const files: (readonly [name: string, bytes: Uint8Array])[] = [];
 for (let i = 0; i < regions.length; i += 12) {
   const batch = regions.slice(i, i + 12);
   const flags = await Promise.all(batch.map(flagFor));
   batch.forEach((region, k) => {
-    const svg = flags[k] ?? '';
-    bytes += svg.length;
-    writeFileSync(`${OUTPUT}/${region.toLowerCase()}.svg`, svg);
+    files.push([region, flags[k] ?? new Uint8Array()]);
   });
 }
 // The MIT licence travels with the copies.
-const licence = await fetch(`https://raw.githubusercontent.com/lipis/flag-icons/${COMMIT}/LICENSE`);
-if (!licence.ok)
-  throw new Error(`Could not fetch the flag-icons licence: ${String(licence.status)}`);
-writeFileSync(`${OUTPUT}/LICENSE.txt`, await licence.text());
+files.push(['LICENSE', await download('LICENSE')]);
+
+const hash = createHash('sha256');
+for (const [name, bytes] of files) hash.update(`${name}\n`).update(bytes);
+const digest = hash.digest('hex');
+if (digest !== SHA256)
+  throw new Error(
+    `The downloads are not the reviewed set (SHA-256 ${digest}). Nothing was written. Review the upstream change, then update SHA256.`,
+  );
+
+mkdirSync(OUTPUT, { recursive: true });
+for (const [name, bytes] of files)
+  writeFileSync(
+    `${OUTPUT}/${name === 'LICENSE' ? 'LICENSE.txt' : `${name.toLowerCase()}.svg`}`,
+    bytes,
+  );
+const total = files.reduce((sum, [, bytes]) => sum + bytes.length, 0);
 console.log(
-  `Wrote ${String(regions.length)} flags (${String(Math.round(bytes / 1024))} KB) to ${OUTPUT}.`,
+  `Wrote ${String(regions.length)} flags (${String(Math.round(total / 1024))} KB) to ${OUTPUT}.`,
 );
