@@ -1,0 +1,18 @@
+# Gitleaks: the default rules, plus documented false positives only (docs/DECISIONS.md ADR-0022).
+# Every allowlist entry names one exact value and says why it is not a secret. Never allow-list a
+# whole path or rule.
+
+title = "hansika-travels"
+
+[extend]
+useDefault = true
+
+# The single-table form, because gitleaks-action runs gitleaks 8.24, which predates `[[allowlists]]`.
+[allowlist]
+description = "Known-fake test values"
+regexes = [
+  # A made-up idempotency key (a UUID) once in tests/support/enquiry-fixtures.ts (commit ae27de2).
+  # generic-api-key matched it because the field name contains "key". The fixture now uses an
+  # obviously fake UUID; this entry only stops that old commit failing the scan.
+  '''7d9f1c4e-2b3a-4c5d-8e6f-0a1b2c3d4e5f''',
+]

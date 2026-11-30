@@ -2,10 +2,17 @@ import { domainError, type DomainError } from '../shared/domain-error';
 import { err, ok, type Result } from '../shared/result';
 import type { RoadGraph } from './road-graph';
 
-/** Above this many stops the order is found heuristically (nearest neighbour, then 2-opt). */
-export const MAX_EXACT_STOPS = 8;
+/** Up to this many stops the order is exact (Held–Karp, about 2^n·n² steps); above, a heuristic. */
+export const MAX_EXACT_STOPS = 13;
 /** A visitor's sketch never needs more stops than this. */
 export const MAX_STOPS = 16;
+/**
+ * How much the drive back to the airport counts, against the same drive earlier in the trip.
+ * Guests fly home that day, so we would rather the trip ends near the airport (ADR-0025). At 1.5,
+ * finishing a 300 km drive away weighs as much as 150 km of extra driving elsewhere, so the chosen
+ * trip never costs more effort than the easiest one by more than half that one's last leg.
+ */
+export const LAST_LEG_WEIGHT = 1.5;
 
 /** A round trip from a start node through every stop and back again. */
 export interface RoundTrip {
@@ -23,6 +30,13 @@ export type RoundTripError = DomainError<
 >;
 
 type Cost = (from: string, to: string) => number;
+/** Looked up by position: stops are 0 … n-1 and the start is n. */
+interface Tables {
+  /** Driving effort from one position to another. */
+  readonly effort: (from: number, to: number) => number;
+  /** Bit mask of the stops the road between two positions passes through. */
+  readonly passes: (from: number, to: number) => number;
+}
 
 function pairs(sequence: readonly string[]): (readonly [string, string])[] {
   const out: (readonly [string, string])[] = [];
@@ -34,8 +48,13 @@ function pairs(sequence: readonly string[]): (readonly [string, string])[] {
   return out;
 }
 
-function loopCost(start: string, order: readonly string[], cost: Cost): number {
-  return pairs([start, ...order, start]).reduce((sum, [from, to]) => sum + cost(from, to), 0);
+/** What an order costs: the effort of every leg, and the drive back to the start a little more. */
+function tripCost(start: string, order: readonly string[], cost: Cost): number {
+  const driven = pairs([start, ...order, start]).reduce(
+    (sum, [from, to]) => sum + cost(from, to),
+    0,
+  );
+  return driven + (LAST_LEG_WEIGHT - 1) * cost(order.at(-1) ?? start, start);
 }
 
 function validate(
@@ -60,30 +79,97 @@ function validate(
   return undefined;
 }
 
-/** Depth-first search with pruning: exact, and fast enough up to MAX_EXACT_STOPS. */
-function exactOrder(start: string, stops: readonly string[], cost: Cost): readonly string[] {
-  let best: readonly string[] = stops;
-  let bestCost = loopCost(start, stops, cost);
-  const used = stops.map(() => false);
-  const path: string[] = [];
-  const visit = (from: string, soFar: number): void => {
-    if (soFar >= bestCost) return;
-    if (path.length === stops.length) {
-      const total = soFar + cost(from, start);
-      if (total < bestCost) [best, bestCost] = [[...path], total];
-      return;
-    }
-    stops.forEach((stop, i) => {
-      if (used[i] === true) return;
-      used[i] = true;
-      path.push(stop);
-      visit(stop, soFar + cost(from, stop));
-      path.pop();
-      used[i] = false;
+/** Looks every distance and route up once, so the exact search is arithmetic on numbers. */
+function tablesFor(graph: RoadGraph, start: string, stops: readonly string[]): Tables {
+  const ids = [...stops, start];
+  const size = ids.length;
+  const position = new Map(stops.map((id, i) => [id, i]));
+  const effort = new Float64Array(size * size);
+  const passes = new Int32Array(size * size);
+  ids.forEach((from, i) => {
+    ids.forEach((to, j) => {
+      effort[i * size + j] = graph.effort(from, to);
+      passes[i * size + j] = graph
+        .path(from, to)
+        .slice(1, -1)
+        .reduce((mask, node) => mask | (1 << (position.get(node) ?? 31)), 0);
     });
+  });
+  return {
+    effort: (from, to) => effort[from * size + to] ?? Infinity,
+    // Bit 31 marks a passed node that is not a stop; it is masked out here.
+    passes: (from, to) => (passes[from * size + to] ?? 0) & 0x7fffffff,
   };
-  visit(start, 0);
-  return best;
+}
+
+const has = (mask: number, stop: number): boolean => (mask & (1 << stop)) !== 0;
+
+/**
+ * Extends every cheapest partial route through `mask` by one more stop, unless the road there
+ * passes a stop not yet visited: nobody drives past a place to come back for it later (so plans
+ * like "Kandy, Ella, then back to Nuwara Eliya" never come up when Nuwara Eliya is on the way).
+ */
+function extend(mask: number, n: number, t: Tables, best: Float64Array, prior: Int8Array): void {
+  for (let last = 0; last < n; last++) {
+    const soFar = best[mask * n + last] ?? Infinity;
+    if (soFar === Infinity || !has(mask, last)) continue;
+    for (let next = 0; next < n; next++) {
+      if (has(mask, next) || (t.passes(last, next) & ~mask) !== 0) continue;
+      const cell = (mask | (1 << next)) * n + next;
+      const through = soFar + t.effort(last, next);
+      if (through < (best[cell] ?? Infinity)) {
+        best[cell] = through;
+        prior[cell] = last;
+      }
+    }
+  }
+}
+
+/** The last stop that makes the whole loop cheapest, counting the weighted drive back; -1 if none. */
+function cheapestEnding(full: number, n: number, t: Tables, best: Float64Array): number {
+  let chosen = -1;
+  let lowest = Infinity;
+  for (let last = 0; last < n; last++) {
+    const total = (best[full * n + last] ?? Infinity) + LAST_LEG_WEIGHT * t.effort(last, n);
+    if (total < lowest - 1e-9) [chosen, lowest] = [last, total];
+  }
+  return chosen;
+}
+
+function walkBack(full: number, last: number, n: number, prior: Int8Array): number[] {
+  const order: number[] = [];
+  let mask = full;
+  for (let at = last; at !== -1;) {
+    order.push(at);
+    const before = prior[mask * n + at] ?? -1;
+    mask &= ~(1 << at);
+    at = before;
+  }
+  return order.reverse();
+}
+
+/**
+ * Held–Karp dynamic programming: `best[mask·n + last]` is the least effort from the start through
+ * exactly the stops in `mask`, ending at `last`. Exact among orders that never drive past a stop
+ * to come back for it, and quick up to MAX_EXACT_STOPS. Undefined if no such order exists.
+ */
+function exactOrder(
+  graph: RoadGraph,
+  start: string,
+  stops: readonly string[],
+): readonly string[] | undefined {
+  const n = stops.length;
+  const t = tablesFor(graph, start, stops);
+  const full = (1 << n) - 1;
+  const best = new Float64Array((full + 1) * n).fill(Infinity);
+  const prior = new Int8Array((full + 1) * n).fill(-1);
+  for (let stop = 0; stop < n; stop++) {
+    if (t.passes(n, stop) === 0) best[(1 << stop) * n + stop] = t.effort(n, stop);
+  }
+  for (let mask = 1; mask <= full; mask++) extend(mask, n, t, best, prior);
+  const last = cheapestEnding(full, n, t, best);
+  if (last === -1) return undefined;
+  return walkBack(full, last, n, prior).map((at) => stops[at] ?? start);
 }
 
 function nearestNeighbour(start: string, stops: readonly string[], cost: Cost): string[] {
@@ -103,10 +189,10 @@ function nearestNeighbour(start: string, stops: readonly string[], cost: Cost): 
   return order;
 }
 
-/** Reverses stretches of the order while that makes the loop shorter (removes crossings). */
+/** Reverses stretches of the order while that makes the trip cheaper (removes crossings). */
 function twoOpt(start: string, initial: readonly string[], cost: Cost): readonly string[] {
   let best = [...initial];
-  let bestCost = loopCost(start, best, cost);
+  let bestCost = tripCost(start, best, cost);
   for (let improved = true; improved;) {
     improved = false;
     for (let i = 0; i < best.length - 1; i++) {
@@ -116,7 +202,7 @@ function twoOpt(start: string, initial: readonly string[], cost: Cost): readonly
           ...best.slice(i, j + 1).reverse(),
           ...best.slice(j + 1),
         ];
-        const candidateCost = loopCost(start, candidate, cost);
+        const candidateCost = tripCost(start, candidate, cost);
         if (candidateCost < bestCost - 1e-9)
           [best, bestCost, improved] = [candidate, candidateCost, true];
       }
@@ -126,9 +212,26 @@ function twoOpt(start: string, initial: readonly string[], cost: Cost): readonly
 }
 
 /**
+ * Above MAX_EXACT_STOPS: nearest neighbour, then 2-opt, then stops on the way are visited on the
+ * way. That last step can move the final stop, so the loop is tried both ways round.
+ */
+function heuristicOrder(
+  graph: RoadGraph,
+  start: string,
+  stops: readonly string[],
+): readonly string[] {
+  const cost: Cost = (from, to) => graph.effort(from, to);
+  const planned = twoOpt(start, nearestNeighbour(start, stops, cost), cost);
+  const [order = planned] = [planned, [...planned].reverse()]
+    .map((candidate) => visitStopsOnTheWay(graph, start, candidate))
+    .sort((a, b) => tripCost(start, a, cost) - tripCost(start, b, cost));
+  return order;
+}
+
+/**
  * If a leg's road passes through a stop that is only visited later, visit it on the way instead.
- * This never lengthens the trip (dropping the later detour can only save distance), and it stops
- * plans like "Kandy, Ella, then back to Nuwara Eliya" when Nuwara Eliya is on the road to Ella.
+ * This stops plans like "Kandy, Ella, then back to Nuwara Eliya" when Nuwara Eliya is on the road
+ * to Ella: nobody drives past a place to come back for it later.
  */
 function visitStopsOnTheWay(
   graph: RoadGraph,
@@ -157,9 +260,10 @@ function visitStopsOnTheWay(
 }
 
 /**
- * Plans a round trip from `start` (the airport, say) through every stop, in the order that is
- * shortest by road: exact for up to MAX_EXACT_STOPS stops, a good heuristic above that. Stops that
- * lie on the road to another stop are visited on the way.
+ * Plans a round trip from `start` (the airport) through every stop: the order with the least
+ * driving effort (kilometres weighted by each road's pace), except that the drive back to the
+ * airport counts a little extra (LAST_LEG_WEIGHT), so the trip ends near it when that costs little. Exact up to MAX_EXACT_STOPS stops, a good heuristic above.
+ * Stops that lie on the road to another stop are visited on the way.
  */
 export function planRoundTrip(
   graph: RoadGraph,
@@ -168,12 +272,9 @@ export function planRoundTrip(
 ): Result<RoundTrip, RoundTripError> {
   const invalid = validate(graph, start, stops);
   if (invalid !== undefined) return err(invalid);
-  const cost: Cost = (from, to) => graph.roadKm(from, to);
-  const shortest =
-    stops.length <= MAX_EXACT_STOPS
-      ? exactOrder(start, stops, cost)
-      : twoOpt(start, nearestNeighbour(start, stops, cost), cost);
-  const order = visitStopsOnTheWay(graph, start, shortest);
+  const order =
+    (stops.length <= MAX_EXACT_STOPS ? exactOrder(graph, start, stops) : undefined) ??
+    heuristicOrder(graph, start, stops);
   const hops = pairs([start, ...order, start]);
   return ok({
     start,

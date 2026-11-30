@@ -2,26 +2,45 @@ import { domainError, type DomainError } from '../shared/domain-error';
 import { err, ok, type Result } from '../shared/result';
 import { distanceKm, type LatLng } from './geo';
 
+/**
+ * How quickly a corridor drives, as a rough multiplier on its length (ADR-0025). Expressways take
+ * about half the time per kilometre of a main road; winding hill roads take noticeably longer.
+ * Only used to choose between routes, never shown as a time: real drives vary too much.
+ */
+export type Pace = 'expressway' | 'main' | 'hill';
+
+export const PACE_FACTOR: Readonly<Record<Pace, number>> = {
+  expressway: 0.5,
+  main: 1,
+  hill: 1.6,
+};
+
+/** A corridor between two nodes, on a main road unless it says otherwise. */
+type Corridor = readonly [string, string] | readonly [string, string, Pace];
+
 /** Corridors between towns and junctions, as plain data: nodes by id, and undirected edges. */
 export interface RoadNetwork {
   readonly nodes: Readonly<Record<string, LatLng>>;
-  readonly edges: readonly (readonly [string, string])[];
+  readonly edges: readonly Corridor[];
 }
 
 export type RoadGraphError = DomainError<'road.empty' | 'road.unknown_node' | 'road.disconnected'>;
 
 /**
- * A small road network with every shortest path precomputed (Floyd–Warshall), sized for maps of a
- * few dozen nodes. Distances are kilometres along straight corridors between neighbouring nodes.
+ * A small road network with every quickest path precomputed (Floyd–Warshall), sized for maps of a
+ * few dozen nodes. A corridor's length is the straight line between its two nodes; its effort is
+ * that length times its pace, so an expressway detour can beat a shorter winding road.
  *
  * The lines are a sketch for drawing a trip's shape, not navigation: real routes change with
  * traffic, weather and detours (docs/DESIGN.md, "Routes").
  */
 export interface RoadGraph {
   has(id: string): boolean;
-  /** Shortest distance in km along the corridors. Throws for an unknown id. */
+  /** Rough driving effort along the quickest route: kilometres weighted by pace. Throws for an unknown id. */
+  effort(from: string, to: string): number;
+  /** Kilometres along the quickest route (the one `path` returns). Throws for an unknown id. */
   roadKm(from: string, to: string): number;
-  /** Node ids along the shortest corridor route, both ends included. Throws for an unknown id. */
+  /** Node ids along the quickest corridor route, both ends included. Throws for an unknown id. */
   path(from: string, to: string): readonly string[];
 }
 
@@ -69,7 +88,7 @@ function createTables(network: RoadNetwork): Tables {
 
 function addEdges(tables: Tables, edges: RoadNetwork['edges']): RoadGraphError | undefined {
   const size = tables.ids.length;
-  for (const [a, b] of edges) {
+  for (const [a, b, pace = 'main'] of edges) {
     const i = tables.index.get(a);
     const j = tables.index.get(b);
     if (i === undefined || j === undefined) {
@@ -78,10 +97,10 @@ function addEdges(tables: Tables, edges: RoadNetwork['edges']): RoadGraphError |
         `The corridor ${a}–${b} names a node that does not exist.`,
       );
     }
-    const km = distanceKm(item(tables.coords, i), item(tables.coords, j));
-    if (km < read(tables.dist, cell(size, i, j))) {
-      tables.dist[cell(size, i, j)] = km;
-      tables.dist[cell(size, j, i)] = km;
+    const effort = distanceKm(item(tables.coords, i), item(tables.coords, j)) * PACE_FACTOR[pace];
+    if (effort < read(tables.dist, cell(size, i, j))) {
+      tables.dist[cell(size, i, j)] = effort;
+      tables.dist[cell(size, j, i)] = effort;
       tables.next[cell(size, i, j)] = j;
       tables.next[cell(size, j, i)] = i;
     }
@@ -89,7 +108,7 @@ function addEdges(tables: Tables, edges: RoadNetwork['edges']): RoadGraphError |
   return undefined;
 }
 
-/** Floyd–Warshall: after this, `dist` holds shortest distances and `next` the first hop. */
+/** Floyd–Warshall: after this, `dist` holds the least effort and `next` the first hop. */
 function relax(tables: Tables): void {
   const size = tables.ids.length;
   for (let k = 0; k < size; k++) {
@@ -119,18 +138,26 @@ function graphFrom(tables: Tables): RoadGraph {
     if (found === undefined) throw new RangeError(`Unknown road node "${id}".`);
     return found;
   };
+  const path = (from: string, to: string): readonly string[] => {
+    const target = position(to);
+    const route = [from];
+    for (let at = position(from); at !== target;) {
+      at = read(tables.next, cell(size, at, target));
+      route.push(item(tables.ids, at));
+    }
+    return route;
+  };
+  const coords = (id: string): LatLng => item(tables.coords, position(id));
   return {
     has: (id) => tables.index.has(id),
-    roadKm: (from, to) => read(tables.dist, cell(size, position(from), position(to))),
-    path: (from, to) => {
-      const target = position(to);
-      const route = [from];
-      for (let at = position(from); at !== target;) {
-        at = read(tables.next, cell(size, at, target));
-        route.push(item(tables.ids, at));
-      }
-      return route;
+    effort: (from, to) => read(tables.dist, cell(size, position(from), position(to))),
+    roadKm: (from, to) => {
+      const route = path(from, to);
+      return route
+        .slice(1)
+        .reduce((sum, id, i) => sum + distanceKm(coords(route[i] ?? id), coords(id)), 0);
     },
+    path,
   };
 }
 

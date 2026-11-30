@@ -115,13 +115,28 @@ Routes are there to show the shape of a trip, not a promise of the road. On the 
 on traffic, weather and detours, and guests sometimes skip a stop because they are tired.
 
 - **Drawing.** Lines follow a coarse graph of the island's main road corridors (about 30 towns and
-  junctions), so they never cross the sea. The shortest route by road is found between consecutive
-  stops, and each leg is smoothed with corner cutting (Chaikin), which keeps every stop exactly on the
-  line. When the real map is built, a unit test must confirm that every corridor, and the smoothed
-  route between every pair of stops, stays inside the island outline. (The same check passed on the
-  mockup: 40 corridors and 91 stop-to-stop routes.)
-- **Order.** For a visitor's picks, the shortest round trip from the airport by road distance (exact
-  for up to eight stops).
+  junctions), so they never cross the sea. Each corridor has a rough pace (expressway, main road or
+  winding hill road), and the quickest route by that measure is found between consecutive stops, so
+  the line takes the Southern Expressway to Yala rather than the hill roads through Ella. The hills
+  have more than one way out (Kandy, the A7 past Hatton, the A4 through Ratnapura), so a trip
+  through the hill country makes a loop instead of driving back the way it came. Each leg is
+  smoothed with corner cutting (Chaikin), which keeps every stop exactly on the line. Unit tests
+  confirm that every corridor, the smoothed route between every pair of stops, and every drawn
+  two-place trip stay inside the island outline.
+- **There and back.** A road the trip drives twice (out to Jaffna and back, say) is drawn as two
+  lines side by side, the second on its own left, as Sri Lanka drives on the left, or on its right
+  where the left would be the sea. One line would hide that the road is driven twice.
+- **Order.** For a visitor's picks, the round trip from the airport with the least driving effort,
+  where the drive back to the airport counts one and a half times: guests fly home that day, so the
+  trip ends near the airport when that costs little (all thirteen places run clockwise from
+  Anuradhapura and finish at Colombo). Nobody drives past a stop to come back for it later. Exact for
+  up to 13 stops (ADR-0025).
+- **Places.** The places on the map come from `places.config.ts`, one line each, so the owner's list
+  can change without touching code. Each names a town on the road sketch. Unit tests catch a place
+  that is not on the sketch and a name that would run into another; an e2e test checks the rendered
+  labels.
+- **Picking many.** "Select all" and "Clear all" sit above the list: most round trips see most of
+  the island, and unticking a few is quicker than ticking ten.
 - **Words.** The line is always labelled as rough: "A rough sketch, not a fixed plan. On the day, the
   roads depend on traffic and weather, and if you're tired we skip a stop. That's normal, and we'll
   sort it out together." No distances or driving times are shown on the map.

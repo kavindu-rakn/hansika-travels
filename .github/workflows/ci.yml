@@ -42,6 +42,8 @@ jobs:
         run: pnpm knip
       - name: Unit and security tests with coverage thresholds
         run: pnpm test:coverage
+      - name: Repository contract tests against D1 in workerd
+        run: pnpm test:workers
       - name: Build
         run: pnpm build
       - name: No secrets or server-only values in the client bundle
@@ -67,6 +69,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec wrangler types
+      # Turnstile's public test secret from the example file, plus a throwaway hashing key made for
+      # this run only. No real secret is involved.
+      - name: Local secrets for the preview server
+        run: sed "s/^IP_HASH_SECRET=.*/IP_HASH_SECRET=$(openssl rand -hex 32)/" .dev.vars.example > .dev.vars
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Playwright (360, 768 and 1440 px)

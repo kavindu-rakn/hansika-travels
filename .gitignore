@@ -31,5 +31,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# Local Claude Code settings
+# Local Claude Code settings, and worktrees other sessions check out inside this folder
 .claude/settings.local.json
+.claude/worktrees/
