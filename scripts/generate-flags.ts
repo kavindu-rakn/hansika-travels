@@ -14,14 +14,16 @@
  * CREDITS.md. A change to the region list changes the digest too.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { CALLING_CODES } from '../src/ui/content/calling-codes.ts';
 
 /** flag-icons v7.6.0 (released 2026-10-15). */
 const COMMIT = '0d8909b00aa8418802a5abf2afa82356b129a7ef';
 const SHA256 = '60e5bd8603481cceb99b185e18c2d7235b680f0571cd66d3284b3e57b93f9843';
 const SOURCE = `https://raw.githubusercontent.com/lipis/flag-icons/${COMMIT}`;
-const REGIONS_FILE = 'src/ui/content/calling-codes.ts';
 const OUTPUT = 'public/flags';
+/** Only two capital letters ever go into a download path. */
+const REGION = /^[A-Z]{2}$/;
 const MAX_BYTES = 256 * 1024;
 /** Regions flag-icons files under another name: Ascension and Tristan da Cunha, under St Helena. */
 const FILE_NAME: Readonly<Record<string, string>> = { AC: 'sh-ac', TA: 'sh-ta' };
@@ -34,11 +36,13 @@ const UNSAFE = [
   /(?:xlink:)?href\s*=\s*["'](?!#)/i,
 ];
 
-const regions = [...readFileSync(REGIONS_FILE, 'utf8').matchAll(/\['([A-Z]{2})'/g)].map(
-  ([, region]) => region ?? '',
-);
-if (regions.length < 240)
-  throw new Error(`Only ${String(regions.length)} regions in ${REGIONS_FILE}`);
+// The regions come from the typed module the site uses, not from text scraped out of a file.
+const regions = CALLING_CODES.map(([region]) => region);
+const odd = regions.filter((region) => !REGION.test(region));
+if (odd.length > 0 || regions.length < 240)
+  throw new Error(
+    `Unexpected region list: ${String(regions.length)} regions, odd: ${odd.join(', ')}`,
+  );
 
 async function download(path: string): Promise<Uint8Array> {
   const response = await fetch(`${SOURCE}/${path}`);
