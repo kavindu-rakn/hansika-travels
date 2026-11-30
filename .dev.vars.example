@@ -5,6 +5,10 @@
 # token. Production uses the real secret for the site key in PUBLIC_TURNSTILE_SITE_KEY.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
+# Lets this machine use the test secret above. A deployed Worker never reads .dev.vars, so test
+# keys are refused there and enquiries switch off until real keys are set (docs/HANDOVER.md).
+ALLOW_TEST_TURNSTILE=true
+
 # Keys the rate limiter's visitor hashes. Any random string of 32+ characters, different per
 # environment. For example: node -e "console.log(crypto.randomBytes(32).toString('hex'))"
 IP_HASH_SECRET=

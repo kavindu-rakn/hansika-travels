@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { MIN_FILL_MS } from '../../src/interface/http/enquiry-request';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SITE = 'http://localhost:4321';
+const SITE = `http://localhost:${process.env.E2E_PORT ?? '4321'}`;
 
 /** A month two months ahead, as the month input wants it (YYYY-MM). */
 function monthAhead(): string {
@@ -166,8 +166,28 @@ test.describe('trip enquiry', () => {
     });
     const email = status.getByRole('link', { name: /Email us your trip/ });
     await expect(email).toHaveAttribute('href', /^mailto:.+\?subject=Trip%20enquiry&body=/);
+    // The email carries the whole trip, not just the places.
+    const body = decodeURIComponent((await email.getAttribute('href'))?.split('body=')[1] ?? '');
+    expect(body).toMatch(/^Places: .+\nDates: around \d{4}-\d{2}, about 10 nights\nWho: 2 adults/);
+    expect(body).toContain('Into: Trains');
     await expect(status).toContainText('On the real site, a WhatsApp button goes here too.');
     await expect(form.getByRole('textbox', { name: 'Your name' })).toHaveValue('Test Visitor');
+  });
+});
+
+test.describe('enquiry failures never strand the visitor', () => {
+  test('a failed person check still offers email', async ({ page }) => {
+    await page.route('**/api/enquiries', (route) =>
+      route.fulfill({ status: 403, json: { error: 'human_check_failed' } }),
+    );
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    await fillContact(page);
+    const form = page.locator('#enquire');
+    await form.getByRole('button', { name: 'Send my trip' }).click();
+    const status = form.getByRole('alert');
+    await expect(status).toContainText("The person check didn't go through", { timeout: 20_000 });
+    await expect(status.getByRole('link', { name: /Email us your trip/ })).toBeVisible();
   });
 });
 

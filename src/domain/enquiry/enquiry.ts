@@ -100,6 +100,27 @@ const CONTROL_EXCEPT_BREAKS = /[^\P{Cc}\n\t]/u;
 const PHONE_SEPARATORS = /[\s().-]/g;
 const E164 = /^\+[1-9]\d{7,14}$/;
 
+/**
+ * Bidirectional controls make text display differently from how it is stored (a right-to-left
+ * override can disguise a name in the admin or a WhatsApp reply). No name or trip note needs them.
+ * The joiners that Sinhala, Tamil and other scripts do need (ZWJ, ZWNJ) are not on this list.
+ * Kept as code points so no invisible character ever sits in this file.
+ */
+const BIDI_CONTROLS: readonly (readonly [number, number])[] = [
+  [0x061c, 0x061c], // Arabic letter mark
+  [0x200e, 0x200f], // left-to-right and right-to-left marks
+  [0x202a, 0x202e], // embeddings and overrides
+  [0x2066, 0x2069], // isolates
+];
+
+function hasBidiControl(text: string): boolean {
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0;
+    if (BIDI_CONTROLS.some(([from, to]) => point >= from && point <= to)) return true;
+  }
+  return false;
+}
+
 const clean = (value: string): string => value.normalize('NFC').trim();
 const issue = (field: EnquiryField, reason: string): Check<never> => err({ field, reason });
 
@@ -107,7 +128,9 @@ function checkName(raw: string): Check<string> {
   const name = clean(raw).replace(/\s+/g, ' ');
   if (name === '') return issue('name', 'required');
   if (name.length > LIMITS.nameLength) return issue('name', 'too_long');
-  return CONTROL.test(name) ? issue('name', 'invalid_characters') : ok(name);
+  return CONTROL.test(name) || hasBidiControl(name)
+    ? issue('name', 'invalid_characters')
+    : ok(name);
 }
 
 function checkEmail(raw: string): Check<Email> {
@@ -125,7 +148,9 @@ function checkMessage(raw: string | null): Check<string | null> {
   if (raw === null || clean(raw) === '') return ok(null);
   const message = clean(raw).replace(/\r\n?/g, '\n');
   if (message.length > LIMITS.messageLength) return issue('message', 'too_long');
-  return CONTROL_EXCEPT_BREAKS.test(message) ? issue('message', 'invalid_characters') : ok(message);
+  return CONTROL_EXCEPT_BREAKS.test(message) || hasBidiControl(message)
+    ? issue('message', 'invalid_characters')
+    : ok(message);
 }
 
 function checkPlaces(

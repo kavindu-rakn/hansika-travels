@@ -82,6 +82,20 @@ describe('createEnquiry', () => {
     expect(blank.ok && blank.value.contact.phone).toBeNull();
   });
 
+  it('refuses bidi controls that disguise text, but keeps the joiners some scripts need', () => {
+    // Built from code points so no invisible character sits in this file.
+    const override = String.fromCodePoint(0x202e);
+    const isolate = String.fromCodePoint(0x2066);
+    const joiner = String.fromCodePoint(0x200d);
+    expect(issuesOf(validDraft({ name: `Ada${override}ecalevoL` }))).toContain(
+      'name:invalid_characters',
+    );
+    expect(issuesOf(validDraft({ message: `See you ${isolate}soon` }))).toContain(
+      'message:invalid_characters',
+    );
+    expect(issuesOf(validDraft({ name: `Shri${joiner}ya` }))).toEqual([]);
+  });
+
   it('allows WhatsApp when a number is given, and an empty list of places', () => {
     expect(issuesOf(validDraft({ preferredContact: 'whatsapp', places: [] }))).toEqual([]);
   });

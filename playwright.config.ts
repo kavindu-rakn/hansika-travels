@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4321;
+// E2E_PORT lets the tests run beside a dev server that is already on 4321.
+const PORT = Number(process.env.E2E_PORT ?? '4321');
 const isCI = Boolean(process.env.CI);
 
 // AGENTS.md §14.5: check visual work at 360, 768 and 1440 px.

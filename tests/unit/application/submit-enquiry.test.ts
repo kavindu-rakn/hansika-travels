@@ -160,21 +160,39 @@ describe('submitEnquiry', () => {
   });
 
   it('rate limits a burst from one visitor and says when to try again', async () => {
-    const { deps } = harness({ draws: [FIRST] });
+    // A fresh reference for each saved enquiry.
+    const draws = Array.from({ length: 8 }, (_, draw) =>
+      Array.from({ length: 6 }, (_, i) => (draw * 6 + i) % 25),
+    );
+    const { deps, repository } = harness({ draws });
     const burst = ENQUIRY_RATE_RULES[0]?.limit ?? 0;
     for (let i = 0; i < burst; i++) {
-      // Different keys and invalid drafts: each counts as a hit without needing a new reference.
-      await submitEnquiry(
-        deps,
-        command({ idempotencyKey: `k${String(i)}`, draft: validDraft({ name: '' }) }),
-      );
+      const sent = await submitEnquiry(deps, command({ idempotencyKey: `k${String(i)}` }));
+      expect(sent.ok).toBe(true);
     }
+    expect(repository.saved).toHaveLength(burst);
     const result = await submitEnquiry(deps, command());
     expect(result.ok).toBe(false);
     if (result.ok || result.error.code !== 'enquiry.rate_limited')
       throw new Error('expected a rate limit');
     expect(result.error.retryAfterSeconds).toBeGreaterThan(0);
     expect(result.error.retryAfterSeconds).toBeLessThanOrEqual(600);
+  });
+
+  it('spends no D1 writes on enquiries that fail validation or the bot check', async () => {
+    let hits = 0;
+    const rateLimiter: RateLimiter = {
+      hit: () => {
+        hits++;
+        return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
+      },
+    };
+    const invalid = harness({ rateLimiter });
+    await submitEnquiry(invalid.deps, command({ draft: validDraft({ email: 'nope' }) }));
+    const bot = harness({ rateLimiter, human: 'failed' });
+    await submitEnquiry(bot.deps, command());
+    expect(hits).toBe(0);
+    expect([...invalid.repository.saved, ...bot.repository.saved]).toHaveLength(0);
   });
 
   it('counts visitors by hashed address, never the raw one', async () => {

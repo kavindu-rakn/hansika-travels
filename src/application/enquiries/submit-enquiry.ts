@@ -11,11 +11,16 @@ import type { Clock } from '../ports/clock';
 import type { EnquiryRepository } from '../ports/enquiry-repository';
 import type { HumanCheck, KeyedHash, Randomness, RateLimiter, RateRule } from '../ports/guards';
 import type { Logger } from '../ports/logger';
+import { visitorKey } from './visitor-key';
 
-/** Per visitor (by hashed IP): a few in quick succession, and a ceiling per day. */
+/**
+ * Per visitor (a keyed hash of their address, IPv6 per /64): a few in quick succession, and a
+ * ceiling per day. A person sends one or two; the daily cap is kept low so a handful of addresses
+ * cannot use up the whole site's daily quota (`dailyLimit`).
+ */
 export const ENQUIRY_RATE_RULES: readonly RateRule[] = [
-  { name: 'enquiry-burst', limit: 5, windowSeconds: 600 },
-  { name: 'enquiry-daily', limit: 20, windowSeconds: 86_400 },
+  { name: 'enquiry-burst', limit: 3, windowSeconds: 600 },
+  { name: 'enquiry-daily', limit: 10, windowSeconds: 86_400 },
 ];
 const DAY_MS = 86_400_000;
 const REFERENCE_ATTEMPTS = 3;
@@ -70,7 +75,7 @@ async function checkRateLimits(
   remoteIp: string | null,
   now: number,
 ): Promise<Outcome | undefined> {
-  const key = await deps.hasher.hash(remoteIp ?? 'unknown');
+  const key = await deps.hasher.hash(visitorKey(remoteIp));
   for (const rule of ENQUIRY_RATE_RULES) {
     const decision = await deps.rateLimiter.hit(key, rule, now);
     if (!decision.allowed) {
@@ -131,9 +136,12 @@ async function save(
 /**
  * Receives a trip enquiry from the public site.
  *
- * Order matters: the kill switch and rate limits run first and cost nothing; the enquiry is then
- * validated *before* the bot check, because bot-check tokens are single use and a typo should not
- * cost the visitor a fresh challenge; the daily quota stops new writes before D1 limits could.
+ * Order matters, cheapest and least exposed first:
+ * 1. The kill switch.
+ * 2. Validation: pure, no I/O. It also runs before the bot check because tokens are single use,
+ *    so a typo must not cost the visitor a fresh challenge.
+ * 3. The bot check. Nothing below it writes to D1, so every D1 write needs a solved token.
+ * 4. Per-visitor rate limits (D1 counters), then the daily quota, then the save.
  */
 export async function submitEnquiry(
   deps: SubmitEnquiryDeps,
@@ -142,9 +150,6 @@ export async function submitEnquiry(
   if (!deps.settings.enabled)
     return err(domainError('enquiry.disabled', 'Enquiries are switched off.'));
   const now = deps.clock.now();
-  const limited = await checkRateLimits(deps, command.remoteIp, now);
-  if (limited !== undefined) return limited;
-
   const created = createEnquiry(command.draft, {
     id: deps.randomness.uuid(),
     reference: newReference(deps),
@@ -155,6 +160,8 @@ export async function submitEnquiry(
 
   const notHuman = await checkHuman(deps, command);
   if (notHuman !== undefined) return notHuman;
+  const limited = await checkRateLimits(deps, command.remoteIp, now);
+  if (limited !== undefined) return limited;
   if (await overDailyQuota(deps, now)) {
     deps.logger.warn('enquiry.paused', { dailyLimit: deps.settings.dailyLimit });
     return err(domainError('enquiry.paused', 'The daily enquiry limit has been reached.'));

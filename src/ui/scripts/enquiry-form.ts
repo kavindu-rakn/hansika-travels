@@ -321,18 +321,37 @@ function setStatus(form: HTMLFormElement, ...parts: (string | HTMLElement)[]): v
   status.hidden = parts.length === 0;
 }
 
-/** When sending fails, offer email with the trip already written (and WhatsApp once a number is set). */
-function fallback(form: HTMLFormElement): void {
+/** The visitor's own answers as plain lines, so an emailed enquiry loses nothing. */
+function tripSummary(form: HTMLFormElement): string {
+  const lines = copy.emailTrip;
+  const places = pickedPlaces().map((id) => nameOf.get(id) ?? id);
+  const flexible = checked(form, 'dateKind')[0] === 'flexible';
+  const interests = [...form.querySelectorAll<HTMLInputElement>('[name="interests"]:checked')].map(
+    (box) => box.parentElement?.textContent.trim() ?? box.value,
+  );
+  return [
+    `${lines.places}: ${places.join(', ') || lines.openToIdeas}`,
+    `${lines.dates}: ${
+      flexible
+        ? lines.roughly(value(form, 'month'), value(form, 'nights'))
+        : lines.between(value(form, 'arrive'), value(form, 'leave'))
+    }`,
+    `${lines.party}: ${lines.people(value(form, 'adults'), value(form, 'children'))}`,
+    `${lines.interests}: ${interests.join(', ') || lines.openToIdeas}`,
+    `${lines.message}: ${value(form, 'message') || '-'}`,
+  ].join('\n');
+}
+
+/**
+ * Whenever sending fails, say why and offer email with the trip already written (and WhatsApp
+ * once a number is set), so a visitor is never left with nowhere to go (AGENTS.md §5).
+ */
+function fallback(form: HTMLFormElement, reason: string): void {
   const email = form.dataset.email ?? '';
-  const trip = `Places: ${
-    pickedPlaces()
-      .map((id) => nameOf.get(id) ?? id)
-      .join(', ') || 'open to ideas'
-  }`;
   const link = document.createElement('a');
-  link.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Trip enquiry')}&body=${encodeURIComponent(trip)}`;
+  link.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(copy.emailTrip.subject)}&body=${encodeURIComponent(tripSummary(form))}`;
   link.textContent = `${copy.errors.emailUs} (${email})`;
-  const lines: (string | HTMLElement)[] = [copy.errors.unavailable, ' ', link];
+  const lines: (string | HTMLElement)[] = [reason, ' ', link];
   if ((form.dataset.whatsapp ?? '') === '') lines.push(' ', copy.errors.whatsappDemo);
   setStatus(form, ...lines);
 }
@@ -346,9 +365,11 @@ function handleFailure(form: HTMLFormElement, state: State, status: number, body
     return;
   }
   resetHumanCheck(state);
-  if (status === 403) setStatus(form, copy.errors.humanCheck);
-  else if (status === 429) setStatus(form, copy.errors.rateLimited);
-  else fallback(form);
+  const reasons: Readonly<Record<number, string>> = {
+    403: copy.errors.humanCheck,
+    429: copy.errors.rateLimited,
+  };
+  fallback(form, reasons[status] ?? copy.errors.unavailable);
 }
 
 async function send(form: HTMLFormElement, state: State): Promise<void> {
@@ -369,7 +390,7 @@ async function send(form: HTMLFormElement, state: State): Promise<void> {
     else handleFailure(form, state, response.status, body);
   } catch {
     resetHumanCheck(state);
-    fallback(form);
+    fallback(form, copy.errors.unavailable);
   } finally {
     state.sending = false;
     if (button !== null) [button.disabled, button.textContent] = [false, copy.send];
@@ -491,11 +512,20 @@ export function initEnquiryForm(): void {
   form.addEventListener('focusin', () => {
     state.firstTouch ??= performance.now();
   });
+  // Any edit makes it a different enquiry, so a resend after a lost reply is never mistaken for a
+  // repeat of the earlier answers. A double click, with no edit between, still counts once.
+  const freshKey = (): void => {
+    state.idempotencyKey = crypto.randomUUID();
+  };
+  form.addEventListener('input', freshKey);
   form.addEventListener('change', () => {
+    freshKey();
     syncDateKind(form);
   });
   document.addEventListener('change', (event) => {
-    if (event.target instanceof HTMLInputElement && event.target.name === 'place') syncPlaces(form);
+    if (!(event.target instanceof HTMLInputElement) || event.target.name !== 'place') return;
+    freshKey();
+    syncPlaces(form);
   });
   wireSteps(form, state);
   document.querySelector('[data-copy-reference]')?.addEventListener('click', copyReference);

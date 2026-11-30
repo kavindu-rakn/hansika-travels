@@ -11,6 +11,18 @@ const siteverifyResponse = z.object({
   action: z.string().optional(),
 });
 
+/**
+ * Cloudflare's published Turnstile test secrets (always pass, always fail, already spent). They
+ * accept the test widget's dummy token, so a Worker using one has no bot protection at all.
+ */
+const TEST_SECRETS: ReadonlySet<string> = new Set(
+  ['1', '2', '3'].map((kind) => `${kind}x${'0'.repeat(31)}AA`),
+);
+
+export function isTurnstileTestSecret(secret: string): boolean {
+  return TEST_SECRETS.has(secret);
+}
+
 /** Error codes that mean "Cloudflare could not decide", not "this visitor failed". */
 const UNAVAILABLE_CODES = new Set([
   'internal-error',
@@ -20,9 +32,14 @@ const UNAVAILABLE_CODES = new Set([
 
 export interface TurnstileOptions {
   readonly secret: string;
-  /** The action the widget was rendered with. Test keys omit it, so it is only checked if present. */
+  /** The action the widget was rendered with. */
   readonly expectedAction: string;
-  /** Hostnames allowed to have solved the challenge. Empty means do not check (local and test keys). */
+  /**
+   * Whether a reply without an action fails. Test keys never return one, so this is off only for
+   * them; with a real secret a missing action fails the check.
+   */
+  readonly requireAction: boolean;
+  /** Hostnames allowed to have solved the challenge. Empty means do not check (test keys only). */
   readonly expectedHostnames: readonly string[];
   readonly fetcher?: typeof fetch;
   readonly timeoutMs?: number;
@@ -36,7 +53,9 @@ function judge(
     const codes = body['error-codes'] ?? [];
     return codes.some((code) => UNAVAILABLE_CODES.has(code)) ? 'unavailable' : 'failed';
   }
-  if (body.action !== undefined && body.action !== options.expectedAction) return 'failed';
+  if (body.action === undefined ? options.requireAction : body.action !== options.expectedAction) {
+    return 'failed';
+  }
   const { hostname } = body;
   if (
     options.expectedHostnames.length > 0 &&

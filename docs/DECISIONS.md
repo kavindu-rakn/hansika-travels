@@ -316,8 +316,29 @@ boundary, rules in the domain, side effects behind ports, and every failure desi
 **Placeholders.** The D1 `database_id` in `wrangler.jsonc` is a dummy until the first deploy creates
 the real database (`wrangler login`, then `wrangler d1 create hansika-travels`; the builder runs
 these). The Turnstile site key defaults to Cloudflare's test key. The privacy text is demo copy.
-**Not done yet.** The Workers Rate Limiting binding as a cheap first filter (with the first deploy);
-the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a real number, §2.5).
+**Not done yet.** The Workers Rate Limiting binding as a cheap first filter (its docs do not say
+whether the Free plan includes it, so it waits on checking, §2.9); pruning old rate-limit windows,
+the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a real number, §2.5); how
+the public demo treats personal data (the builder decides before the first deploy).
+**Update 2026-11-30, after the fresh-context review of PR #5.** The review found that the D1 rate
+limiter wrote a row for every request before any bot check, so bots could spend D1's daily write
+quota. Changes:
+
+- The order is now kill switch → validation (pure) → Turnstile → D1 rate limits → daily quota →
+  save. Nothing writes to D1 before a solved token.
+- The counter upsert has `WHERE count <= limit`, so once a visitor is refused nothing more is
+  written in that window.
+- Visitors are counted by address, with IPv6 per /64 (`visitor-key.ts`). The limits are 3 per 10
+  minutes and 10 per day, because a person sends one or two and a lower cap makes the daily breaker
+  harder to trip on purpose.
+- Turnstile fails closed on configuration. Cloudflare's test secrets work only where `.dev.vars` sets
+  `ALLOW_TEST_TURNSTILE=true`. A real secret needs `TURNSTILE_HOSTNAMES` and a matching action.
+  Otherwise enquiries switch off.
+- Names and messages refuse bidi controls. Joiners (ZWJ, ZWNJ) stay allowed for Sinhala, Tamil and
+  other scripts.
+- Every failure, including a failed person check or a rate limit, offers the email fallback, and
+  that email now carries the whole trip. Any edit starts a new idempotency key, so a resend after a
+  lost reply is not mistaken for a repeat of the earlier answers.
 
 ## ADR-0022 · Security scanner exceptions are narrow and written down (2026-11-29)
 
@@ -334,6 +355,13 @@ the retention job and the admin inbox (Phase 2); the WhatsApp button (needs a re
   `00000000-0000-4000-8000-000000000001`, and `.gitleaks.toml` allow-lists only the old literal so
   that commit passes under any merge method. A fingerprint in `.gitleaksignore` would not survive a
   rebase merge. History was not rewritten.
+
+- **No Subresource Integrity for Turnstile.** `AGENTS.md` §11.6 asks for SRI on any unavoidable
+  external script. Turnstile's `api.js` changes without notice and Cloudflare does not support
+  pinning it, so an integrity hash would break the form. Instead the CSP allows only
+  `https://challenges.cloudflare.com` (for `script-src` and `frame-src`), the script loads only on
+  the form's last step, and the server verifies every token. (`upgrade-insecure-requests`, also in
+  §11.6's sample policy, is not sent yet; it predates this PR and HSTS covers transport.)
 
 **Why.** Suppressing a whole advisory, rule or path would hide future findings. An override that
 removes the vulnerable version, and an allowlist of one exact value, hide nothing else.

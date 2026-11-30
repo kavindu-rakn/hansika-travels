@@ -39,12 +39,20 @@ describe('parseEnv', () => {
 });
 
 describe('parseEnquiryConfig', () => {
+  // Local settings, as in .dev.vars: Cloudflare's test secret, explicitly allowed.
   const secrets = {
     TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+    ALLOW_TEST_TURNSTILE: 'true',
+    IP_HASH_SECRET: 'f'.repeat(64),
+  };
+  // Deployed settings: a real-looking secret and the site's hostnames.
+  const production = {
+    TURNSTILE_SECRET_KEY: '0x4AAAAAAAexampleRealLookingSecret',
+    TURNSTILE_HOSTNAMES: 'hansika.example',
     IP_HASH_SECRET: 'f'.repeat(64),
   };
 
-  it('fills in safe defaults around the two secrets', () => {
+  it('fills in safe defaults around the secrets', () => {
     expect(parseEnquiryConfig(secrets)).toEqual({
       ok: true,
       value: {
@@ -52,9 +60,34 @@ describe('parseEnquiryConfig', () => {
         dailyLimit: 200,
         turnstileHostnames: [],
         turnstileSecret: secrets.TURNSTILE_SECRET_KEY,
+        turnstileTestKeys: true,
         ipHashSecret: secrets.IP_HASH_SECRET,
       },
     });
+  });
+
+  it('accepts a real secret with hostnames, and marks it as not a test key', () => {
+    const result = parseEnquiryConfig(production);
+    expect(result.ok && result.value).toMatchObject({
+      turnstileTestKeys: false,
+      turnstileHostnames: ['hansika.example'],
+    });
+  });
+
+  it('refuses the test secret wherever test keys are not explicitly allowed', () => {
+    const deployed = {
+      TURNSTILE_SECRET_KEY: secrets.TURNSTILE_SECRET_KEY,
+      IP_HASH_SECRET: secrets.IP_HASH_SECRET,
+    };
+    for (const raw of [deployed, { ...secrets, ALLOW_TEST_TURNSTILE: 'false' }]) {
+      const result = parseEnquiryConfig(raw);
+      expect(!result.ok && result.error.invalidKeys).toEqual(['TURNSTILE_SECRET_KEY']);
+    }
+  });
+
+  it('refuses a real secret without hostnames, which would accept tokens from any site', () => {
+    const result = parseEnquiryConfig({ ...production, TURNSTILE_HOSTNAMES: ' , ' });
+    expect(!result.ok && result.error.invalidKeys).toEqual(['TURNSTILE_HOSTNAMES']);
   });
 
   it('reads the kill switch, the quota and a tidy hostname list', () => {

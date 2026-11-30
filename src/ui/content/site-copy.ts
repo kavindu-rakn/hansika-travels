@@ -128,6 +128,22 @@ export const siteCopy = {
       // Shown in demo mode, where no WhatsApp number is set (AGENTS.md §2.5).
       whatsappDemo: 'On the real site, a WhatsApp button goes here too.',
     },
+    // The email the fallback link starts for the visitor, with their answers filled in.
+    emailTrip: {
+      subject: 'Trip enquiry',
+      places: 'Places',
+      dates: 'Dates',
+      party: 'Who',
+      interests: 'Into',
+      message: 'Anything else',
+      openToIdeas: 'open to ideas',
+      roughly: (month: string, nights: string) =>
+        `around ${month || '(month not set)'}, about ${nights || '?'} nights`,
+      between: (arrive: string, leave: string) =>
+        `${arrive || '(not set)'} to ${leave || '(not set)'}`,
+      people: (adults: string, children: string) =>
+        `${adults || '?'} adults, ${children || '0'} children`,
+    },
     ticket: {
       kicker: 'Trip request received',
       heading: 'Round trip from the airport',

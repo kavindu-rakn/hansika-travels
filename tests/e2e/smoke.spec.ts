@@ -77,7 +77,7 @@ test.describe('security headers', () => {
 
   test('undeclared methods are refused', async ({ request }) => {
     const response = await request.post('/api/health', {
-      headers: { Origin: 'http://localhost:4321' },
+      headers: { Origin: `http://localhost:${process.env.E2E_PORT ?? '4321'}` },
     });
     expect(response.status()).toBe(405);
     expect(response.headers().allow).toBe('GET, HEAD');

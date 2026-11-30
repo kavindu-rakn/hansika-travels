@@ -46,7 +46,11 @@ describe('createContainer', () => {
     vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
       lines.push(String(line));
     });
-    const raw = { TURNSTILE_SECRET_KEY: 'x', IP_HASH_SECRET: 'f'.repeat(64) };
+    const raw = {
+      TURNSTILE_SECRET_KEY: 'x',
+      TURNSTILE_HOSTNAMES: 'hansika.example',
+      IP_HASH_SECRET: 'f'.repeat(64),
+    };
     const result = await createContainer(env, scope, { db: undefined, raw }).submitEnquiry(command);
     expect(!result.ok && result.error.code).toBe('enquiry.disabled');
     expect(lines.join()).toContain('"keys":"DB"');

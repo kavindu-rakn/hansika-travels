@@ -43,7 +43,8 @@ export function memoryRateLimiter(): RateLimiter {
     hit(key: string, rule: RateRule, now: number): Promise<RateDecision> {
       const { start, secondsLeft } = windowFor(rule, now);
       const id = `${rule.name}:${key}:${String(start)}`;
-      const hits = (counts.get(id) ?? 0) + 1;
+      // Like the D1 adapter, stop counting one past the limit.
+      const hits = Math.min((counts.get(id) ?? 0) + 1, rule.limit + 1);
       counts.set(id, hits);
       return Promise.resolve(
         hits <= rule.limit

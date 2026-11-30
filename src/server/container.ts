@@ -75,6 +75,7 @@ function enquiryHandler(platform: PlatformBindings, logger: Logger): Container['
         humanCheck: turnstileCheck({
           secret: settings.turnstileSecret,
           expectedAction: 'enquiry',
+          requireAction: !settings.turnstileTestKeys,
           expectedHostnames: settings.turnstileHostnames,
         }),
         rateLimiter: d1RateLimiter(db),

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  isTurnstileTestSecret,
   SITEVERIFY_URL,
   turnstileCheck,
   type TurnstileOptions,
@@ -31,6 +33,7 @@ function check(reply: () => Response | Promise<Response>, options: Partial<Turns
   const humanCheck = turnstileCheck({
     secret: 'test-secret',
     expectedAction: 'enquiry',
+    requireAction: false,
     expectedHostnames: [],
     fetcher,
     ...options,
@@ -70,6 +73,18 @@ describe('turnstileCheck', () => {
       'passed',
     ],
     ['a test-key reply with no action', { success: true, hostname: 'example.com' }, {}, 'passed'],
+    [
+      'a reply with no action when real keys require one',
+      { success: true, hostname: 'hansika.example' },
+      { requireAction: true },
+      'failed',
+    ],
+    [
+      'the right action with real keys',
+      { success: true, action: 'enquiry', hostname: 'hansika.example' },
+      { requireAction: true, expectedHostnames: ['hansika.example'] },
+      'passed',
+    ],
     ['a token from another form', { success: true, action: 'login' }, {}, 'failed'],
     [
       'a token solved on another site',
@@ -140,10 +155,26 @@ describe('turnstileCheck', () => {
     const humanCheck = turnstileCheck({
       secret: 's',
       expectedAction: 'enquiry',
+      requireAction: true,
       expectedHostnames: [],
       fetcher: slow,
       timeoutMs: 20,
     });
     expect(await humanCheck.verify('tok', null)).toBe('unavailable');
+  });
+});
+
+describe('isTurnstileTestSecret', () => {
+  it("recognises Cloudflare's published test secrets, including the one in .dev.vars.example", () => {
+    const example = readFileSync('.dev.vars.example', 'utf8');
+    const secret = /^TURNSTILE_SECRET_KEY=(.+)$/m.exec(example)?.[1]?.trim() ?? '';
+    expect(isTurnstileTestSecret(secret)).toBe(true);
+    expect(isTurnstileTestSecret(secret.replace(/^1x/, '2x'))).toBe(true);
+    expect(isTurnstileTestSecret(secret.replace(/^1x/, '3x'))).toBe(true);
+  });
+
+  it('treats anything else as a real secret', () => {
+    expect(isTurnstileTestSecret('0x4AAAAAAAexampleRealLookingSecret')).toBe(false);
+    expect(isTurnstileTestSecret('')).toBe(false);
   });
 });

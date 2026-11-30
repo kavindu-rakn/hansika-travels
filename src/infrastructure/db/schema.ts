@@ -32,7 +32,10 @@ export const enquiries = sqliteTable(
   ],
 );
 
-/** Fixed-window counters for the strict rate limiter. Old windows are pruned by the retention job. */
+/**
+ * Fixed-window counters for the strict rate limiter. Old windows are not pruned yet; the scheduled
+ * clean-up arrives with the retention job (Phase 2, docs/THREAT_MODEL.md §7).
+ */
 export const rateLimitWindows = sqliteTable(
   'rate_limit_windows',
   {
