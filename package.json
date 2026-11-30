@@ -44,10 +44,10 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
-    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@cloudflare/vitest-plugin": "^1.10.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.0",
     "drizzle-kit": "^0.31.11",
@@ -61,6 +61,6 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.169.0"
   }
 }
