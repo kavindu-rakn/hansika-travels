@@ -1,6 +1,6 @@
 # Threat model
 
-**Status:** draft v0.4 (Phase 1, slice 1b, 2026-11-30). Update whenever the attack surface changes
+**Status:** draft v0.5 (Phase 1, slice 1b, 2026-11-30). Update whenever the attack surface changes
 (`AGENTS.md` §11.1). Method: STRIDE per data flow. Status values: **done** (implemented and tested),
 **planned (Phase N)**, **accepted** (residual risk, with reason).
 
@@ -151,3 +151,7 @@ injection (if export is added) · race conditions.
 - 2026-11-30 · v0.4 · The public demo keeps no enquiries (ADR-0024). Places come from
   `places.config.ts`, still checked server side; the phone field's country picker changes only
   how the client builds the number, which the server still validates (ADR-0026).
+- 2026-11-30 · v0.5 · The phone field's flags are third-party SVGs served from our own origin
+  (ADR-0026). Supply-chain tampering is held off by a pinned commit, a generator that refuses any
+  SVG with script, handlers, foreign objects, entities or outside links, display only through
+  `<img>` (never runs SVG script), and the site CSP on every static file. No new data flows.

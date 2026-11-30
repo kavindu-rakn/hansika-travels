@@ -3,7 +3,8 @@ import { AIRPORT, PLACES } from '../map/places';
 import { planRoundTrip } from '../../domain/journey/round-trip';
 import { siteCopy } from '../content/site-copy';
 import { ROAD_NETWORK } from '../map/roads';
-import { internationalNumber, type CallingCode, type PhoneResult } from './international-phone';
+import { initCountryPicker, pickedCountry } from './country-picker';
+import { internationalNumber, type PhoneResult } from './international-phone';
 
 /**
  * The trip enquiry form (AGENTS.md §6, slice 1b): three steps after the map, Turnstile on the
@@ -168,19 +169,8 @@ function checkEmail(form: HTMLFormElement): Issue[] {
   return email.validity.valid ? [] : [{ field: 'email', reason: 'invalid' }];
 }
 
-/** The country list as the page rendered it (built from the same data at prerender). */
-function callingCodes(): CallingCode[] {
-  return [...document.querySelectorAll<HTMLOptionElement>('#calling-codes option')].map(
-    (option) => ({
-      label: option.value,
-      code: option.dataset.code ?? '',
-      nationalPrefix: option.dataset.prefix ?? '',
-    }),
-  );
-}
-
 function phoneNumber(form: HTMLFormElement): PhoneResult {
-  return internationalNumber(value(form, 'phoneCountry'), value(form, 'phone'), callingCodes());
+  return internationalNumber(pickedCountry(form), value(form, 'phone'));
 }
 
 /** Shows the number we will use, so a visitor can catch a wrong country or a stray digit. */
@@ -593,6 +583,8 @@ export function initEnquiryForm(): void {
   });
   watchEdits(form, state);
   wireSteps(form, state);
+  const phone = form.querySelector<HTMLElement>('[data-phone]');
+  if (phone !== null) initCountryPicker(phone);
   document.querySelector('[data-copy-reference]')?.addEventListener('click', copyReference);
   document.querySelector('[data-again]')?.addEventListener('click', () => {
     startAgain(form, state);

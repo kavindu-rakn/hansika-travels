@@ -413,30 +413,55 @@ mode, shows at once (banner and ticket), and `docs/HANDOVER.md` checks it with a
   the search, not a fix afterwards, so the result stays exact.
 - **There and back.** A road the trip drives twice is drawn twice, side by side, the second pass on
   its own left (Sri Lanka drives on the left), or on its right where the left would be the sea.
+- **Ways out of the hills** (added after the second review). The sketch gains the A4 (Colombo,
+  Avissawella, Ratnapura, Balangoda, Beragala, down to Wellawaya), the A16 from Beragala to
+  Bandarawela and on to Ella, and the A7 (Avissawella, Hatton, Nuwara Eliya). Routes and towns were
+  checked against Wikipedia's road and town articles; the climbs are `hill` pace.
 
 **Why.** The builder found the drawn route questionable. With every place picked, the old shortest
 loop went south first and ended with a 330 km drive from Jaffna to the airport, and roads driven
 twice were drawn on top of each other. Without paces, the sketch also sent airport → Yala through
 Kandy, Nuwara Eliya and Ella, a drive no local would choose. Now every place at once runs clockwise
-from Anuradhapura and ends at Colombo, 28 km from the airport, for the same 1,446 km.
+from Anuradhapura and ends at Colombo, 28 km from the airport, for the same 1,446 km. A second look
+(Sigiriya, Kandy, Nuwara Eliya, Ella, Colombo) still drove back from Ella through Nuwara Eliya and
+Kandy, twin lines over the hills, because the only road out of the hills on the sketch went through
+Kandy. With the A4 it comes down through Ratnapura to Colombo, as drivers do, and the hill country
+becomes a loop; tests now fail if those trips drive a hill road twice. Kandy, Nuwara Eliya and Ella
+alone now go round the other way (Ella first, Kandy last), because the loop ends nearest the
+airport.
 **Revisit** the paces and the last-leg weight with the owner, who knows the roads; both are single
 constants (`PACE_FACTOR`, `LAST_LEG_WEIGHT`). The Central Expressway is not marked yet.
 
-## ADR-0026 · The phone field has a searchable country list (2026-11-30)
+## ADR-0026 · One phone field, with the country picked beside it (2026-11-30)
 
-**Decision.** The phone field becomes a small group: **Country**, a text input with a native
-`<datalist>` of every region as "Sri Lanka (+94)", then **Number**. The list is generated from
-Google's libphonenumber metadata at a pinned release at least two weeks old (v9.0.43) by
-`scripts/generate-calling-codes.ts`, which also records each region's national prefix (the UK's
-0, Russia's 8). The client turns country plus number into one international number, dropping the
-national prefix, and shows it ("We'll use +94 771234567") so a wrong country or a stray digit is
-easy to spot. A number typed or autofilled with + or 00 is used as it is. The server is unchanged:
-it still requires E.164.
-**Why.** Tourists rarely think in E.164, and "Include your country code, starting with +" made them
-do the work. A native `<datalist>` gives type-to-filter over 245 regions with no widget code, works
-with the keyboard and screen readers, and needs no dependency. The data is sourced, not typed from
-memory (`AGENTS.md` §2.6), and the national prefixes come with it: Italy, for example, has none, so
-its leading 0 correctly stays.
-**Placement.** The hint sits above the inputs, so the datalist's pop-up never covers it. `Number`
-keeps `autocomplete="tel"`, so autofill still fills one full international number, and `Country`
-takes `tel-country-code`.
+**Decision.** The phone field is one box: a **country button** showing the picked flag and calling
+code ("Country" and an empty flag outline until then), then the number. The button opens a list of
+every region with its flag, English name and code, and a search box at the top. Typing narrows the
+list by any word of the name, accents ignored ("cote" finds Côte d'Ivoire), by a few other names
+("uk", "usa", "turkey"), by region code or by calling code ("+94"). The search box is a combobox
+that owns the listbox: arrow keys move, Enter picks, Escape closes and returns to the button, and
+a letter typed on the button opens the list already searching. Picking moves focus to the number.
+The client turns country plus number into one international number, dropping the national prefix,
+and shows it ("We'll use +94 771234567") so a wrong country or a stray digit is easy to spot. A
+number typed or autofilled with + or 00 picks its own country and loses the code from the box; for
+a code several regions share, the picked region stays if it has the code, otherwise the code's
+main region (the US for +1) is used. Nothing is guessed: no country is picked until the visitor
+picks one or types a +. The server is unchanged: it still requires E.164.
+
+**Data.** `scripts/generate-calling-codes.ts` takes codes, national prefixes (the UK's 0, Russia's 8) and each shared code's main region from Google's libphonenumber metadata at a pinned release
+(v9.0.43). `scripts/generate-flags.ts` copies the 245 flags from flag-icons (MIT) at a pinned commit
+(v7.6.0) into `public/flags/`, 1.7 MB in all, each loaded lazily only when its row scrolls into
+view. It refuses any SVG with script, event handlers, foreign objects, entities or outside links;
+the page shows them only through `<img>`, which never runs SVG script, and static files carry the
+site's CSP.
+
+**Why.** Revised after the builder's review: the first version (a text input with a native
+`<datalist>`, then a separate Number field) read as two fields, and the picked country stayed an
+editable text. The builder asked for one phone field with a country dropdown showing flag, name
+and code. A customizable `<select>` (`appearance: base-select`) would show the flags natively, but
+it has no search box, which 245 regions need on a phone, and Firefox does not support it, so this
+is a small custom widget instead. Flags are SVG files rather than emoji: Windows shows emoji flags
+as two letters, and the design rules out emoji as icons. Guessing the country from the browser's
+language was rejected: a wrong guess would quietly turn a German number into an American one.
+**Placement.** The hint sits above the box. The list opens below it inside the form (no step
+clips it), so it needs no top-layer positioning. The number keeps `autocomplete="tel"`.

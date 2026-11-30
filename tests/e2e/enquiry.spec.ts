@@ -208,7 +208,9 @@ test.describe('form layout', () => {
 });
 
 test.describe('phone number', () => {
-  test('finds the country by name and sends one international number', async ({ page }) => {
+  const PHONE = 'WhatsApp or phone (optional)';
+
+  test('picks the country from its list and sends one international number', async ({ page }) => {
     let sent: unknown;
     await page.route('**/api/enquiries', async (route) => {
       sent = route.request().postDataJSON();
@@ -221,13 +223,62 @@ test.describe('phone number', () => {
     await fillToContactStep(page);
     await fillContact(page);
     const form = page.locator('#enquire');
-    // Typing filters the <datalist>; filling the full entry is the same as picking it.
-    await form.getByRole('combobox', { name: 'Country' }).fill('Sri Lanka (+94)');
-    await form.getByRole('textbox', { name: 'Number' }).fill('077 123 4567');
+    const country = form.getByRole('button', { name: 'Country code: not picked yet' });
+    await country.click();
+    await expect(form.getByRole('combobox', { name: 'Find your country' })).toBeFocused();
+    await form.getByRole('combobox', { name: 'Find your country' }).fill('sri');
+    await expect(form.getByRole('option')).toHaveText([/Sri Lanka\s*\+94/]);
+    // The open list passes the same accessibility checks as the rest of the form.
+    const scan = await new AxeBuilder({ page }).include('#enquire').withTags(WCAG_TAGS).analyze();
+    expect(scan.violations).toEqual([]);
+    await form.getByRole('option', { name: /Sri Lanka/ }).click();
+
+    await expect(form.getByRole('button', { name: 'Country code: Sri Lanka, +94' })).toBeVisible();
+    await expect(form.getByRole('listbox')).toBeHidden();
+    await expect(form.getByRole('textbox', { name: PHONE })).toBeFocused();
+    await page.keyboard.type('077 123 4567');
     await expect(form.getByText("We'll use +94 771234567.")).toBeVisible();
     await form.getByRole('button', { name: 'Send my trip' }).click();
     await expect(page.locator('[data-done]')).toBeVisible({ timeout: 20_000 });
     expect(sent).toMatchObject({ contact: { phone: '+94771234567' } });
+  });
+
+  test('works from the keyboard alone', async ({ page }) => {
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    const form = page.locator('#enquire');
+    await form.getByRole('button', { name: /^Country code/ }).focus();
+    // A letter opens the list already searching; Enter picks the highlighted country.
+    await page.keyboard.type('germ');
+    await expect(form.getByRole('combobox', { name: 'Find your country' })).toHaveValue('germ');
+    await page.keyboard.press('Enter');
+    await expect(form.getByRole('textbox', { name: PHONE })).toBeFocused();
+    await expect(form.getByRole('button', { name: 'Country code: Germany, +49' })).toBeVisible();
+
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('ArrowDown');
+    const search = form.getByRole('combobox', { name: 'Find your country' });
+    await expect(search).toHaveAttribute('aria-activedescendant', 'country-DE');
+    await page.keyboard.press('ArrowDown');
+    await expect(search).not.toHaveAttribute('aria-activedescendant', 'country-DE');
+    await page.keyboard.press('Escape');
+    await expect(form.getByRole('listbox')).toBeHidden();
+    const button = form.getByRole('button', { name: 'Country code: Germany, +49' });
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('reads the country from a number typed or autofilled with its code', async ({ page }) => {
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    const form = page.locator('#enquire');
+    await form.getByRole('textbox', { name: PHONE }).fill('+44 7700 900123');
+    await page.keyboard.press('Tab');
+    await expect(
+      form.getByRole('button', { name: 'Country code: United Kingdom, +44' }),
+    ).toBeVisible();
+    await expect(form.getByRole('textbox', { name: PHONE })).toHaveValue('7700900123');
+    await expect(form.getByText("We'll use +44 7700900123.")).toBeVisible();
   });
 
   test('asks which country a local number is from', async ({ page }) => {
@@ -235,16 +286,16 @@ test.describe('phone number', () => {
     await fillToContactStep(page);
     await fillContact(page);
     const form = page.locator('#enquire');
-    await form.getByRole('textbox', { name: 'Number' }).fill('077 123 4567');
+    await form.getByRole('textbox', { name: PHONE }).fill('077 123 4567');
     await form.getByRole('button', { name: 'Send my trip' }).click();
     await expect(form.locator('#err-phoneCountry')).toHaveText(
-      'Which country is this number from? Pick it from the list, or start the number with +.',
+      'Which country is this number from? Pick it next to the number, or start the number with +.',
     );
-    await expect(form.getByRole('combobox', { name: 'Country' })).toBeFocused();
-    await expect(form.getByRole('combobox', { name: 'Country' })).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
+    const country = form.getByRole('button', { name: 'Country code: not picked yet' });
+    await expect(country).toBeFocused();
+    await expect(country).toHaveAttribute('aria-invalid', 'true');
+    const scan = await new AxeBuilder({ page }).include('#enquire').withTags(WCAG_TAGS).analyze();
+    expect(scan.violations).toEqual([]);
   });
 });
 

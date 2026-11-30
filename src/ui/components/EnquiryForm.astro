@@ -12,7 +12,7 @@ interface Props {
 
 const { demoMode } = Astro.props;
 const copy = siteCopy.enquiry;
-// Country names in English, built once at prerender time: the page ships a plain <datalist>.
+// Country names in English, built once at prerender time: the page ships the finished list.
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
 const callingCodes = callingCodeOptions((region) => regionNames.of(region));
 // PLACEHOLDER: Cloudflare's published test site key (always passes) until the real key is set at
@@ -177,46 +177,89 @@ const steps = 3;
           />
         </label>
         <p class="error" id="err-email" data-error-for="email" hidden></p>
-        <fieldset class="phone">
-          <legend>{copy.contact.phone}</legend>
+        <div class="phone" data-phone>
+          <label class="phone-label" for="phone-number">
+            {copy.contact.phone}
+          </label>
           <small id="hint-phone">{copy.contact.phoneHint}</small>
-          <div class="phone-row">
-            <label class="field country">
-              <span>{copy.contact.country}</span>
-              <input
-                type="text"
-                name="phoneCountry"
-                list="calling-codes"
-                autocomplete="tel-country-code"
-                maxlength="60"
-                spellcheck="false"
-                aria-describedby="hint-phone err-phoneCountry"
-              />
-            </label>
-            <label class="field number">
-              <span>{copy.contact.number}</span>
-              <input
-                type="tel"
-                name="phone"
-                autocomplete="tel"
-                maxlength="24"
-                aria-describedby="hint-phone phone-preview err-phone"
-              />
-            </label>
+          <div class="phone-control">
+            <input type="hidden" name="phoneCountry" value="" data-country-value />
+            <button
+              type="button"
+              class="country-button"
+              aria-label={copy.contact.countryNone}
+              aria-expanded="false"
+              aria-controls="country-panel"
+              aria-describedby="err-phoneCountry"
+              data-country-button
+            >
+              <span class="flag" data-country-flag></span>
+              <span data-country-code>{copy.contact.country}</span>
+              <svg class="chevron" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true">
+                <path d="M1 1.5l5 5 5-5"></path>
+              </svg>
+            </button>
+            <input
+              id="phone-number"
+              type="tel"
+              name="phone"
+              autocomplete="tel"
+              maxlength="24"
+              aria-describedby="hint-phone phone-preview err-phone"
+            />
+            <div class="country-panel" id="country-panel" data-country-panel hidden>
+              <label class="country-search">
+                <span>{copy.contact.findCountry}</span>
+                <input
+                  type="search"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls="country-list"
+                  aria-autocomplete="list"
+                  autocomplete="off"
+                  spellcheck="false"
+                  data-country-search
+                />
+              </label>
+              <ul
+                class="country-list"
+                id="country-list"
+                role="listbox"
+                aria-label={copy.contact.countries}
+              >
+                {callingCodes.map((option) => (
+                  <li
+                    role="option"
+                    id={`country-${option.region}`}
+                    aria-selected="false"
+                    data-region={option.region}
+                    data-code={option.code}
+                    data-prefix={option.nationalPrefix}
+                    data-main={String(option.main)}
+                    data-search={option.search}
+                  >
+                    <img
+                      src={`/flags/${option.region.toLowerCase()}.svg`}
+                      alt=""
+                      width="24"
+                      height="18"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span class="name">{option.name}</span>
+                    <span class="code">+{option.code}</span>
+                  </li>
+                ))}
+              </ul>
+              <p class="no-country" data-country-none hidden>
+                {copy.contact.noCountry}
+              </p>
+            </div>
           </div>
-          <datalist id="calling-codes">
-            {callingCodes.map((option) => (
-              <option
-                value={option.label}
-                data-code={option.code}
-                data-prefix={option.nationalPrefix}
-              />
-            ))}
-          </datalist>
           <p class="phone-preview" id="phone-preview" data-phone-preview hidden></p>
           <p class="error" id="err-phoneCountry" data-error-for="phoneCountry" hidden></p>
           <p class="error" id="err-phone" data-error-for="phone" hidden></p>
-        </fieldset>
+        </div>
         <fieldset class="choices" aria-describedby="err-preferredContact">
           <legend>{copy.contact.preferredLegend}</legend>
           <label class="choice">
@@ -435,25 +478,175 @@ const steps = 3;
     gap: 0.35rem;
   }
 
-  .phone > legend {
-    margin-bottom: 0.35rem;
-    padding: 0;
+  .phone-label {
     font-weight: 600;
   }
 
-  .phone-row {
+  /* One box: the country button and the number share a border, like one field. */
+  .phone-control {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 1rem;
-    margin-top: 0.4rem;
+    align-items: stretch;
+    margin-top: 0.2rem;
+    border: 1.5px solid var(--color-muted);
+    border-radius: 0.4rem;
+    background: var(--color-surface);
   }
 
-  .phone-row .country {
-    flex: 1 1 13rem;
+  .phone-control:has([aria-invalid='true']) {
+    border-color: var(--color-route);
   }
 
-  .phone-row .number {
-    flex: 2 1 12rem;
+  .phone-control > input[type='tel'] {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    border-radius: 0 0.4rem 0.4rem 0;
+  }
+
+  .country-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0 0.7rem 0 0.8rem;
+    border: 0;
+    border-right: 1.5px solid rgb(21 33 43 / 0.2);
+    border-radius: 0.4rem 0 0 0.4rem;
+    background: transparent;
+    color: var(--color-fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .country-button:hover {
+    background: var(--color-paper);
+  }
+
+  .flag {
+    display: inline-flex;
+    flex: none;
+    width: 1.5rem;
+    height: 1.125rem;
+    overflow: hidden;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px rgb(21 33 43 / 0.15);
+  }
+
+  /* No country yet: an empty flag-shaped outline. */
+  .flag:empty {
+    box-shadow: inset 0 0 0 1.5px rgb(21 33 43 / 0.3);
+  }
+
+  .flag :global(img),
+  .country-list img {
+    display: block;
+    width: 1.5rem;
+    height: 1.125rem;
+    object-fit: cover;
+  }
+
+  .chevron {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .country-button[aria-expanded='true'] .chevron {
+    transform: rotate(180deg);
+  }
+
+  .country-panel {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: -1.5px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(100% + 3px, 26rem);
+    max-height: min(24rem, 70vh);
+    padding: 0.6rem;
+    border: 1.5px solid var(--color-muted);
+    border-radius: 0.5rem;
+    background: var(--color-surface);
+    box-shadow: 0 12px 28px rgb(21 33 43 / 0.18);
+  }
+
+  .country-panel[hidden],
+  .country-list > [hidden],
+  .no-country[hidden] {
+    display: none;
+  }
+
+  .country-search {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-weight: 600;
+  }
+
+  .country-list {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+  }
+
+  .country-list > li {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.35rem;
+    cursor: pointer;
+  }
+
+  .country-list > li:hover,
+  .country-list > li.is-active {
+    background: var(--color-sea);
+  }
+
+  .country-list > li.is-active {
+    outline: 2px solid var(--color-blue);
+    outline-offset: -2px;
+  }
+
+  .country-list .name {
+    flex: 1;
+  }
+
+  .country-list .code {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The picked country: bold, with a tick drawn after its code. */
+  .country-list > li[aria-selected='true'] {
+    font-weight: 700;
+  }
+
+  .country-list > li[aria-selected='true']::after {
+    content: '';
+    width: 0.4rem;
+    height: 0.75rem;
+    margin: 0 0.2rem 0.2rem 0;
+    border: solid var(--color-blue);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
+  }
+
+  .no-country {
+    padding: 0.5rem 0.6rem;
+    color: var(--color-muted);
   }
 
   .phone-preview {
@@ -467,6 +660,7 @@ const steps = 3;
   input[type='text'],
   input[type='email'],
   input[type='tel'],
+  input[type='search'],
   input[type='date'],
   input[type='month'],
   input[type='number'],

@@ -96,10 +96,14 @@ export const siteCopy = {
       name: 'Your name',
       email: 'Email',
       phone: 'WhatsApp or phone (optional)',
-      phoneHint:
-        "Start typing your country to find its code, then your number as you'd dial it at home.",
+      phoneHint: "Pick your country, then type your number as you'd dial it at home.",
+      // The country button shows "Country" until one is picked, then its flag and code.
       country: 'Country',
-      number: 'Number',
+      countryNone: 'Country code: not picked yet',
+      countryPicked: (name: string, code: string) => `Country code: ${name}, +${code}`,
+      findCountry: 'Find your country',
+      countries: 'Countries',
+      noCountry: 'No country by that name. Try another spelling, or its code, like +94.',
       phonePreview: (number: string) => `We'll use ${number}.`,
       preferredLegend: 'Best way to reach you',
       preferredEmail: 'Email',
@@ -120,7 +124,7 @@ export const siteCopy = {
       email: "That email doesn't look quite right.",
       phone: "That number doesn't look quite right. Check the country and the number.",
       needsCountry:
-        'Which country is this number from? Pick it from the list, or start the number with +.',
+        'Which country is this number from? Pick it next to the number, or start the number with +.',
       needsPhone: 'Add a WhatsApp number, or pick email.',
       leaveBeforeArrive: 'Leaving needs to be after arriving.',
       pastDate: "That date's already gone.",

@@ -49,9 +49,10 @@ test.describe('trip planner', () => {
     await draw.click();
     await expect(line).toHaveAttribute('visibility', 'visible');
     const order = planner.getByRole('list', { name: 'A rough order for your trip' });
-    // Nuwara Eliya is on the road from Kandy to Ella, so it is visited on the way.
+    // The hills make a loop (the A4 one way, Kandy the other), with Nuwara Eliya on the way
+    // between Ella and Kandy. It runs the way that ends nearest the airport, so Kandy is last.
     await expect(order).toHaveText(
-      /Airport\s*1\s*Kandy\s*2\s*Nuwara Eliya\s*3\s*Ella\s*Back to the airport/,
+      /Airport\s*1\s*Ella\s*2\s*Nuwara Eliya\s*3\s*Kandy\s*Back to the airport/,
     );
     await expect(planner.getByText(/A rough sketch, not a fixed plan/)).toBeVisible();
 

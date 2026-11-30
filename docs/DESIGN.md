@@ -117,7 +117,9 @@ on traffic, weather and detours, and guests sometimes skip a stop because they a
 - **Drawing.** Lines follow a coarse graph of the island's main road corridors (about 30 towns and
   junctions), so they never cross the sea. Each corridor has a rough pace (expressway, main road or
   winding hill road), and the quickest route by that measure is found between consecutive stops, so
-  the line takes the Southern Expressway to Yala rather than the hill roads through Ella. Each leg is
+  the line takes the Southern Expressway to Yala rather than the hill roads through Ella. The hills
+  have more than one way out (Kandy, the A7 past Hatton, the A4 through Ratnapura), so a trip
+  through the hill country makes a loop instead of driving back the way it came. Each leg is
   smoothed with corner cutting (Chaikin), which keeps every stop exactly on the line. Unit tests
   confirm that every corridor, the smoothed route between every pair of stops, and every drawn
   two-place trip stay inside the island outline.

@@ -156,6 +156,49 @@ describe('drawn trips', () => {
   });
 });
 
+describe('trips through the hills', () => {
+  const legsOf = (stops: readonly string[]): readonly (readonly string[])[] => {
+    const trip = planRoundTrip(graph, AIRPORT.id, stops);
+    if (!trip.ok) throw new Error(trip.error.message);
+    return trip.value.legs;
+  };
+  const hillRoads = new Set(
+    ROAD_NETWORK.edges
+      .filter(([, , pace]) => pace === 'hill')
+      .map(([a, b]) => [a, b].sort().join('|')),
+  );
+  /** Hill roads a trip drives more than once: the twin lines a visitor saw in the hills. */
+  const hillRoadsTwice = (legs: readonly (readonly string[])[]): string[] => {
+    const driven = legs.flatMap((leg) =>
+      leg.slice(1).map((to, i) => [leg[i] ?? '', to].sort().join('|')),
+    );
+    return driven.filter((road, i) => hillRoads.has(road) && driven.indexOf(road) !== i);
+  };
+
+  it('comes down from Ella to Colombo on the A4, not back through Kandy', () => {
+    const legs = legsOf(['sigiriya', 'kandy', 'nuwara', 'ella', 'colombo']);
+    expect(legs.find((leg) => leg[0] === 'ella')).toEqual([
+      'ella',
+      'bandarawela',
+      'beragala',
+      'balangoda',
+      'ratnapura',
+      'avissawella',
+      'colombo',
+    ]);
+  });
+
+  it('loops through the hill country rather than driving a hill road twice', () => {
+    for (const stops of [
+      ['kandy', 'ella'],
+      ['kandy', 'nuwara', 'ella'],
+      ['sigiriya', 'kandy', 'nuwara', 'ella', 'colombo'],
+      ['sigiriya', 'kandy', 'ella', 'mirissa', 'galle'],
+    ])
+      expect(hillRoadsTwice(legsOf(stops)), stops.join(', ')).toEqual([]);
+  });
+});
+
 describe('routeLine', () => {
   it('keeps every stop on the line and reports where each leg ends', () => {
     const legs = [
