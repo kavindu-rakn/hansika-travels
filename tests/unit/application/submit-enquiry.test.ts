@@ -7,6 +7,7 @@ import {
   type SubmitEnquiryCommand,
   type SubmitEnquiryDeps,
 } from '../../../src/application/enquiries/submit-enquiry';
+import { demoEnquiryRepository } from '../../../src/infrastructure/demo/demo-enquiry-repository';
 import {
   memoryEnquiryRepository,
   memoryRateLimiter,
@@ -83,7 +84,10 @@ describe('submitEnquiry', () => {
   it('saves a valid enquiry and hands back its reference', async () => {
     const { deps, repository, humanCheck } = harness();
     const result = await submitEnquiry(deps, command());
-    expect(result).toEqual({ ok: true, value: { reference: 'HT-ACDEFG', repeat: false } });
+    expect(result).toEqual({
+      ok: true,
+      value: { reference: 'HT-ACDEFG', repeat: false, kept: true },
+    });
     expect(repository.saved).toHaveLength(1);
     expect(repository.saved[0]?.contact.email).toBe('ada@example.com');
     expect(humanCheck.calls).toEqual([{ token: 'token-1', remoteIp: '203.0.113.9' }]);
@@ -106,11 +110,34 @@ describe('submitEnquiry', () => {
     }
   });
 
+  it('on the public demo, checks everything as usual, keeps nothing and says so', async () => {
+    const { deps, humanCheck, logger } = harness();
+    const demo = { ...deps, repository: demoEnquiryRepository() };
+    const result = await submitEnquiry(demo, command());
+    expect(result).toEqual({
+      ok: true,
+      value: { reference: 'HT-ACDEFG', repeat: false, kept: false },
+    });
+    expect(humanCheck.calls).toHaveLength(1);
+    expect(logger.lines).toEqual([
+      expect.objectContaining({
+        event: 'enquiry.received',
+        fields: { reference: 'HT-ACDEFG', kept: false },
+      }),
+    ]);
+    // Invalid input is still refused: the demo is the real form with nowhere to put the result.
+    const invalid = await submitEnquiry(demo, command({ draft: { ...validDraft(), name: '' } }));
+    expect(invalid.ok).toBe(false);
+  });
+
   it('returns the first reference for a repeat submission instead of saving twice', async () => {
     const { deps, repository } = harness({ draws: [FIRST, SECOND] });
     await submitEnquiry(deps, command());
     const again = await submitEnquiry(deps, command({ humanToken: 'token-2' }));
-    expect(again).toEqual({ ok: true, value: { reference: 'HT-ACDEFG', repeat: true } });
+    expect(again).toEqual({
+      ok: true,
+      value: { reference: 'HT-ACDEFG', repeat: true, kept: true },
+    });
     expect(repository.saved).toHaveLength(1);
   });
 
@@ -120,7 +147,10 @@ describe('submitEnquiry', () => {
     await submitEnquiry(harness({ repository }).deps, command({ idempotencyKey: 'other' }));
     const { deps } = harness({ repository, draws: [FIRST, SECOND] });
     const result = await submitEnquiry(deps, command());
-    expect(result).toEqual({ ok: true, value: { reference: 'HT-HJKMNP', repeat: false } });
+    expect(result).toEqual({
+      ok: true,
+      value: { reference: 'HT-HJKMNP', repeat: false, kept: true },
+    });
     expect(repository.saved.map((enquiry) => enquiry.reference)).toEqual([
       'HT-ACDEFG',
       'HT-HJKMNP',

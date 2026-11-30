@@ -58,6 +58,7 @@ test.describe('trip enquiry', () => {
     const form = page.locator('#enquire');
     await expect(form.getByText('Kandy, Ella', { exact: true })).toBeVisible();
     await fillToContactStep(page);
+    await expect(form.getByText(/nothing you send here is saved or read by anyone/)).toBeVisible();
     await fillContact(page);
     // The server refuses forms filled faster than a person could read them. Read like one.
     await page.waitForTimeout(MIN_FILL_MS);
@@ -69,7 +70,12 @@ test.describe('trip enquiry', () => {
     await expect(done.locator('[data-ticket-reference]')).toHaveText(
       /^HT-[ACDEFGHJKMNPQRTUVWXY34679]{6}$/,
     );
-    await expect(done.getByText("Got it! We'll message you within a day")).toBeVisible();
+    // DEMO_MODE is on in .dev.vars and CI: the demo keeps nothing and must not promise a reply.
+    await expect(done.getByText('Demo ticket')).toBeVisible();
+    await expect(
+      done.getByText(/nothing was sent or saved and nobody will be in touch/),
+    ).toBeVisible();
+    await expect(done.getByText("Got it! We'll message you within a day")).toHaveCount(0);
     await expect(done.getByText(/Kandy/)).toBeVisible();
 
     const axe = await new AxeBuilder({ page }).include('#enquire').withTags(WCAG_TAGS).analyze();
@@ -88,7 +94,7 @@ test.describe('trip enquiry', () => {
     // A stubbed reply, so every width can be checked without sending real enquiries. Reduced
     // motion makes the stub tear at once.
     await page.route('**/api/enquiries', (route) =>
-      route.fulfill({ status: 201, json: { reference: 'HT-9CNY7M', repeat: false } }),
+      route.fulfill({ status: 201, json: { reference: 'HT-9CNY7M', repeat: false, kept: true } }),
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#enquire');
@@ -98,6 +104,8 @@ test.describe('trip enquiry', () => {
 
     const ticket = page.locator('[data-ticket].is-torn');
     await expect(ticket).toBeVisible({ timeout: 20_000 });
+    // A kept enquiry (the real site) gets the promise of a reply.
+    await expect(ticket.getByText("Got it! We'll message you within a day")).toBeVisible();
     const fits = await page.evaluate(() => {
       const stub = document.querySelector<HTMLElement>('[data-ticket] .stub');
       const code = document.querySelector<HTMLElement>('[data-ticket-reference]');
@@ -172,6 +180,71 @@ test.describe('trip enquiry', () => {
     expect(body).toContain('Into: Trains');
     await expect(status).toContainText('On the real site, a WhatsApp button goes here too.');
     await expect(form.getByRole('textbox', { name: 'Your name' })).toHaveValue('Test Visitor');
+  });
+});
+
+test.describe('form layout', () => {
+  test('every field is only as tall as its label, input and hint', async ({ page }) => {
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    const stretched = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#enquire .field')]
+        .filter((field) => field.offsetParent !== null)
+        .filter((field) => {
+          const children = [...field.children].filter(
+            (child) => child instanceof HTMLElement && child.offsetParent !== null,
+          );
+          const content = children.reduce(
+            (sum, child) => sum + child.getBoundingClientRect().height,
+            0,
+          );
+          const gaps = Number.parseFloat(getComputedStyle(field).rowGap) * (children.length - 1);
+          return field.getBoundingClientRect().height > content + gaps + 2;
+        })
+        .map((field) => field.textContent.trim().slice(0, 30)),
+    );
+    expect(stretched).toEqual([]);
+  });
+});
+
+test.describe('phone number', () => {
+  test('finds the country by name and sends one international number', async ({ page }) => {
+    let sent: unknown;
+    await page.route('**/api/enquiries', async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        json: { reference: 'HT-9CNY7M', repeat: false, kept: true },
+      });
+    });
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    await fillContact(page);
+    const form = page.locator('#enquire');
+    // Typing filters the <datalist>; filling the full entry is the same as picking it.
+    await form.getByRole('combobox', { name: 'Country' }).fill('Sri Lanka (+94)');
+    await form.getByRole('textbox', { name: 'Number' }).fill('077 123 4567');
+    await expect(form.getByText("We'll use +94 771234567.")).toBeVisible();
+    await form.getByRole('button', { name: 'Send my trip' }).click();
+    await expect(page.locator('[data-done]')).toBeVisible({ timeout: 20_000 });
+    expect(sent).toMatchObject({ contact: { phone: '+94771234567' } });
+  });
+
+  test('asks which country a local number is from', async ({ page }) => {
+    await page.goto('/#enquire');
+    await fillToContactStep(page);
+    await fillContact(page);
+    const form = page.locator('#enquire');
+    await form.getByRole('textbox', { name: 'Number' }).fill('077 123 4567');
+    await form.getByRole('button', { name: 'Send my trip' }).click();
+    await expect(form.locator('#err-phoneCountry')).toHaveText(
+      'Which country is this number from? Pick it from the list, or start the number with +.',
+    );
+    await expect(form.getByRole('combobox', { name: 'Country' })).toBeFocused();
+    await expect(form.getByRole('combobox', { name: 'Country' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
   });
 });
 

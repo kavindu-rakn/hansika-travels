@@ -3,8 +3,18 @@ import { brand } from '../../../brand.config';
 import { INTERESTS, LIMITS } from '../../domain/enquiry/enquiry';
 import { DATE_LIMITS } from '../../domain/enquiry/travel-dates';
 import { siteCopy } from '../content/site-copy';
+import { callingCodeOptions } from '../scripts/international-phone';
 
+interface Props {
+  /** The public demo keeps no enquiries (ADR-0024), so its notice says so before anyone types. */
+  readonly demoMode: boolean;
+}
+
+const { demoMode } = Astro.props;
 const copy = siteCopy.enquiry;
+// Country names in English, built once at prerender time: the page ships a plain <datalist>.
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+const callingCodes = callingCodeOptions((region) => regionNames.of(region));
 // PLACEHOLDER: Cloudflare's published test site key (always passes) until the real key is set at
 // build time in PUBLIC_TURNSTILE_SITE_KEY. A test key only works with the test secret, so a
 // production Worker with the real secret refuses its tokens (fails closed).
@@ -167,18 +177,46 @@ const steps = 3;
           />
         </label>
         <p class="error" id="err-email" data-error-for="email" hidden></p>
-        <label class="field">
-          <span>{copy.contact.phone}</span>
-          <input
-            type="tel"
-            name="phone"
-            autocomplete="tel"
-            maxlength="24"
-            aria-describedby="hint-phone err-phone"
-          />
+        <fieldset class="phone">
+          <legend>{copy.contact.phone}</legend>
           <small id="hint-phone">{copy.contact.phoneHint}</small>
-        </label>
-        <p class="error" id="err-phone" data-error-for="phone" hidden></p>
+          <div class="phone-row">
+            <label class="field country">
+              <span>{copy.contact.country}</span>
+              <input
+                type="text"
+                name="phoneCountry"
+                list="calling-codes"
+                autocomplete="tel-country-code"
+                maxlength="60"
+                spellcheck="false"
+                aria-describedby="hint-phone err-phoneCountry"
+              />
+            </label>
+            <label class="field number">
+              <span>{copy.contact.number}</span>
+              <input
+                type="tel"
+                name="phone"
+                autocomplete="tel"
+                maxlength="24"
+                aria-describedby="hint-phone phone-preview err-phone"
+              />
+            </label>
+          </div>
+          <datalist id="calling-codes">
+            {callingCodes.map((option) => (
+              <option
+                value={option.label}
+                data-code={option.code}
+                data-prefix={option.nationalPrefix}
+              />
+            ))}
+          </datalist>
+          <p class="phone-preview" id="phone-preview" data-phone-preview hidden></p>
+          <p class="error" id="err-phoneCountry" data-error-for="phoneCountry" hidden></p>
+          <p class="error" id="err-phone" data-error-for="phone" hidden></p>
+        </fieldset>
         <fieldset class="choices" aria-describedby="err-preferredContact">
           <legend>{copy.contact.preferredLegend}</legend>
           <label class="choice">
@@ -212,7 +250,7 @@ const steps = 3;
           <span>{copy.contact.consent}</span>
         </label>
         <p class="privacy" id="privacy">
-          {copy.contact.privacy}
+          {demoMode ? copy.contact.privacyDemo : copy.contact.privacy}
         </p>
         <p class="error" id="err-consent" data-error-for="consent" hidden></p>
         <div class="human" role="group" aria-label={copy.contact.humanCheck} data-turnstile></div>
@@ -237,12 +275,14 @@ const steps = 3;
     <div class="done" data-done hidden tabindex="-1">
       <div class="ticket" data-ticket>
         <div class="main">
-          <span class="kicker">{copy.ticket.kicker}</span>
+          <span class="kicker" data-ticket-kicker>
+            {copy.ticket.kicker}
+          </span>
           <strong class="title" data-ticket-title>
             {copy.ticket.heading}
           </strong>
           <span class="stops" data-ticket-stops></span>
-          <span>{copy.ticket.sent}</span>
+          <span data-ticket-message>{copy.ticket.sent}</span>
         </div>
         <div class="stub">
           <span>{copy.ticket.referenceLabel}</span>
@@ -374,14 +414,54 @@ const steps = 3;
 
   .field {
     display: flex;
-    flex: 1 1 14rem;
     flex-direction: column;
     gap: 0.35rem;
     font-weight: 600;
   }
 
-  .field.small {
+  /* Only side-by-side fields share a row by width. In a step's column, a flex basis would turn
+     into height and leave a gap under the input. */
+  .row > .field {
+    flex: 1 1 14rem;
+  }
+
+  .row > .field.small {
     flex: 0 1 9rem;
+  }
+
+  .phone {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .phone > legend {
+    margin-bottom: 0.35rem;
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .phone-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin-top: 0.4rem;
+  }
+
+  .phone-row .country {
+    flex: 1 1 13rem;
+  }
+
+  .phone-row .number {
+    flex: 2 1 12rem;
+  }
+
+  .phone-preview {
+    color: var(--color-muted);
+  }
+
+  .phone-preview[hidden] {
+    display: none;
   }
 
   input[type='text'],

@@ -47,7 +47,12 @@ Use a separate browser profile for admin work.
 
 - Edit `brand.config.ts` (name, tagline, site URL, contact details, WhatsApp number, legal details,
   palette) and replace the files under `public/brand/`.
-- Set `DEMO_MODE` to `"false"` in `wrangler.jsonc`.
+- Edit `places.config.ts`: the places the owner wants on the map, one line each (a town on the road
+  sketch in `src/ui/map/roads.ts`). `pnpm test` checks the list.
+- Set `DEMO_MODE` to `"false"` in `wrangler.jsonc`. **The public demo keeps no enquiries
+  (ADR-0024)**, so a fork left in demo mode would drop real ones. After deploying, send a test
+  enquiry: its ticket must say "Got it! We'll message you within a day", not "Demo ticket", and the
+  enquiry must be in D1.
 - Run `pnpm placeholders` and clear every item it lists.
 - Pull upstream changes regularly; the fork should only differ in config, assets, seeds and secrets.
 

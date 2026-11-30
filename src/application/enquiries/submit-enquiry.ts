@@ -5,6 +5,7 @@ import {
   type EnquiryValidationError,
 } from '../../domain/enquiry/enquiry';
 import { referenceFrom, REFERENCE_RANDOM_BYTES } from '../../domain/enquiry/reference';
+import { assertNever } from '../../domain/shared/assert-never';
 import { domainError, type DomainError } from '../../domain/shared/domain-error';
 import { err, ok, type Result } from '../../domain/shared/result';
 import type { Clock } from '../ports/clock';
@@ -56,6 +57,8 @@ export interface EnquiryReceived {
   readonly reference: string;
   /** True when this was a repeat of a submission already received (double click, retry). */
   readonly repeat: boolean;
+  /** False on the public demo, which keeps no enquiries: the page must not promise a reply. */
+  readonly kept: boolean;
 }
 
 export type SubmitEnquiryError =
@@ -126,9 +129,19 @@ async function save(
   let candidate = enquiry;
   for (let attempt = 1; attempt <= REFERENCE_ATTEMPTS; attempt++) {
     const outcome = await deps.repository.add(candidate, idempotencyKey);
-    if (outcome.kind === 'created') return { reference: candidate.reference, repeat: false };
-    if (outcome.kind === 'duplicate') return { reference: outcome.reference, repeat: true };
-    candidate = { ...candidate, reference: newReference(deps) };
+    switch (outcome.kind) {
+      case 'created':
+        return { reference: candidate.reference, repeat: false, kept: true };
+      case 'duplicate':
+        return { reference: outcome.reference, repeat: true, kept: true };
+      case 'not_kept':
+        return { reference: candidate.reference, repeat: false, kept: false };
+      case 'reference_taken':
+        candidate = { ...candidate, reference: newReference(deps) };
+        break;
+      default:
+        return assertNever(outcome);
+    }
   }
   throw new Error('Could not find a free enquiry reference.');
 }
@@ -171,6 +184,7 @@ export async function submitEnquiry(
   // Only the reference is logged: never names, contact details or trip details (§11.8).
   deps.logger.info(received.repeat ? 'enquiry.repeated' : 'enquiry.received', {
     reference: received.reference,
+    kept: received.kept,
   });
   return ok(received);
 }

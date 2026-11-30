@@ -1,4 +1,5 @@
 import { brand } from '../../brand.config';
+import { offeredPlaces } from '../../places.config';
 import {
   submitEnquiry,
   type EnquiryReceived,
@@ -6,17 +7,19 @@ import {
   type SubmitEnquiryError,
 } from '../application/enquiries/submit-enquiry';
 import type { Clock } from '../application/ports/clock';
+import type { EnquiryRepository } from '../application/ports/enquiry-repository';
+import type { HumanCheck } from '../application/ports/guards';
 import type { Logger } from '../application/ports/logger';
-import { PLACE_IDS } from '../domain/journey/places';
 import { domainError } from '../domain/shared/domain-error';
 import { err, type Result } from '../domain/shared/result';
 import { hmacHash, webRandomness } from '../infrastructure/crypto/web-crypto';
 import { d1EnquiryRepository } from '../infrastructure/db/d1-enquiry-repository';
 import { d1RateLimiter } from '../infrastructure/db/d1-rate-limiter';
+import { demoEnquiryRepository } from '../infrastructure/demo/demo-enquiry-repository';
 import { createJsonLogger } from '../infrastructure/logging/json-logger';
 import { systemClock } from '../infrastructure/time/system-clock';
 import { turnstileCheck } from '../infrastructure/turnstile/turnstile-check';
-import { parseEnquiryConfig, type AppEnv } from './env';
+import { parseEnquiryConfig, type AppEnv, type EnquiryConfig } from './env';
 
 /** What a single request is allowed to know about its runtime. */
 export interface RequestScope {
@@ -46,6 +49,9 @@ export interface Container {
   ) => Promise<Result<EnquiryReceived, SubmitEnquiryError>>;
 }
 
+/** Enquiries may name only the places the map offers (places.config.ts). */
+const KNOWN_PLACES: ReadonlySet<string> = new Set(offeredPlaces.map((place) => place.id));
+
 /** "Hansika Travels" becomes "HT": the prefix of enquiry references, so a rebrand changes it too. */
 export function referencePrefix(name: string): string {
   const initials = name
@@ -57,27 +63,41 @@ export function referencePrefix(name: string): string {
   return initials.slice(0, 3) || 'REF';
 }
 
-function enquiryHandler(platform: PlatformBindings, logger: Logger): Container['submitEnquiry'] {
+/** The public demo keeps no personal data (ADR-0024); the owner's fork sets DEMO_MODE=false. */
+function enquiryRepository(env: AppEnv, db: D1Database): EnquiryRepository {
+  return env.demoMode ? demoEnquiryRepository() : d1EnquiryRepository(db);
+}
+
+/** Turnstile for the enquiry form. Test keys send no action, so it is only required for real ones. */
+function enquiryHumanCheck(settings: EnquiryConfig): HumanCheck {
+  return turnstileCheck({
+    secret: settings.turnstileSecret,
+    expectedAction: 'enquiry',
+    requireAction: !settings.turnstileTestKeys,
+    expectedHostnames: settings.turnstileHostnames,
+  });
+}
+
+function enquiryHandler(
+  env: AppEnv,
+  platform: PlatformBindings,
+  logger: Logger,
+): Container['submitEnquiry'] {
   return (command) => {
-    const config = parseEnquiryConfig(platform.raw);
-    if (!config.ok || platform.db === undefined) {
+    const { db, raw } = platform;
+    const config = parseEnquiryConfig(raw);
+    if (!config.ok || db === undefined) {
       logger.error('config.invalid', {
         feature: 'enquiries',
         keys: config.ok ? 'DB' : config.error.invalidKeys.join(','),
       });
       return Promise.resolve(err(domainError('enquiry.disabled', 'Enquiries are not configured.')));
     }
-    const db = platform.db;
     const settings = config.value;
     return submitEnquiry(
       {
-        repository: d1EnquiryRepository(db),
-        humanCheck: turnstileCheck({
-          secret: settings.turnstileSecret,
-          expectedAction: 'enquiry',
-          requireAction: !settings.turnstileTestKeys,
-          expectedHostnames: settings.turnstileHostnames,
-        }),
+        repository: enquiryRepository(env, db),
+        humanCheck: enquiryHumanCheck(settings),
         rateLimiter: d1RateLimiter(db),
         randomness: webRandomness,
         hasher: hmacHash(settings.ipHashSecret),
@@ -87,7 +107,7 @@ function enquiryHandler(platform: PlatformBindings, logger: Logger): Container['
           enabled: settings.enabled,
           dailyLimit: settings.dailyLimit,
           referencePrefix: referencePrefix(brand.name),
-          knownPlaces: PLACE_IDS,
+          knownPlaces: KNOWN_PLACES,
         },
       },
       command,
@@ -107,6 +127,6 @@ export function createContainer(
     clock: systemClock,
     logger,
     waitUntil: scope.waitUntil,
-    submitEnquiry: enquiryHandler(platform, logger),
+    submitEnquiry: enquiryHandler(env, platform, logger),
   };
 }

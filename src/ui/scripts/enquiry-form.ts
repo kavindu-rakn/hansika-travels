@@ -1,8 +1,9 @@
 import { createRoadGraph } from '../../domain/journey/road-graph';
-import { AIRPORT, PLACES } from '../../domain/journey/places';
+import { AIRPORT, PLACES } from '../map/places';
 import { planRoundTrip } from '../../domain/journey/round-trip';
 import { siteCopy } from '../content/site-copy';
 import { ROAD_NETWORK } from '../map/roads';
+import { internationalNumber, type CallingCode, type PhoneResult } from './international-phone';
 
 /**
  * The trip enquiry form (AGENTS.md §6, slice 1b): three steps after the map, Turnstile on the
@@ -19,6 +20,7 @@ const STEP_OF_FIELD: Readonly<Record<string, number>> = {
   name: 3,
   email: 3,
   phone: 3,
+  phoneCountry: 3,
   preferredContact: 3,
   message: 3,
   consent: 3,
@@ -111,6 +113,7 @@ function messageFor(issue: Issue): string {
     invalid: errors.email,
     too_long: issue.field === 'dates' ? errors.tooLong : errors.generic,
     not_international: errors.phone,
+    needs_country: errors.needsCountry,
     needs_phone: errors.needsPhone,
     in_the_past: errors.pastDate,
     too_far_ahead: errors.tooFar,
@@ -165,13 +168,45 @@ function checkEmail(form: HTMLFormElement): Issue[] {
   return email.validity.valid ? [] : [{ field: 'email', reason: 'invalid' }];
 }
 
+/** The country list as the page rendered it (built from the same data at prerender). */
+function callingCodes(): CallingCode[] {
+  return [...document.querySelectorAll<HTMLOptionElement>('#calling-codes option')].map(
+    (option) => ({
+      label: option.value,
+      code: option.dataset.code ?? '',
+      nationalPrefix: option.dataset.prefix ?? '',
+    }),
+  );
+}
+
+function phoneNumber(form: HTMLFormElement): PhoneResult {
+  return internationalNumber(value(form, 'phoneCountry'), value(form, 'phone'), callingCodes());
+}
+
+/** Shows the number we will use, so a visitor can catch a wrong country or a stray digit. */
+function syncPhonePreview(form: HTMLFormElement): void {
+  const preview = form.querySelector<HTMLElement>('[data-phone-preview]');
+  if (preview === null) return;
+  const phone = phoneNumber(form);
+  const shown = phone.ok ? phone.shown : null;
+  preview.textContent = shown === null ? '' : copy.contact.phonePreview(shown);
+  preview.hidden = shown === null;
+}
+
+/** The international number, or what was typed if it could not be made one (the server says why). */
+function sendablePhone(form: HTMLFormElement): string | null {
+  const phone = phoneNumber(form);
+  return phone.ok ? phone.value : value(form, 'phone') || null;
+}
+
 function checkPhone(form: HTMLFormElement): Issue[] {
-  const phone = value(form, 'phone');
-  if (phone !== '' && !/^\+[1-9][\d\s().-]{6,}$/.test(phone)) {
-    return [{ field: 'phone', reason: 'not_international' }];
+  const phone = phoneNumber(form);
+  if (!phone.ok) {
+    const field = phone.reason === 'needs_country' ? 'phoneCountry' : 'phone';
+    return [{ field, reason: phone.reason }];
   }
   const wantsWhatsapp = checked(form, 'preferredContact')[0] === 'whatsapp';
-  return wantsWhatsapp && phone === ''
+  return wantsWhatsapp && phone.value === null
     ? [{ field: 'preferredContact', reason: 'needs_phone' }]
     : [];
 }
@@ -293,7 +328,7 @@ function payload(form: HTMLFormElement, state: State): unknown {
     contact: {
       name: value(form, 'name'),
       email: value(form, 'email'),
-      phone: value(form, 'phone') || null,
+      phone: sendablePhone(form),
       preferredContact: checked(form, 'preferredContact')[0] ?? 'email',
       consent: inputNamed(form, 'consent')?.checked === true,
     },
@@ -386,7 +421,9 @@ async function send(form: HTMLFormElement, state: State): Promise<void> {
     const body: unknown = await response.json().catch(() => null);
     const reference =
       isRecord(body) && typeof body.reference === 'string' ? body.reference : undefined;
-    if (response.ok && reference !== undefined) showTicket(form, state, reference);
+    // Only an explicit `kept: false` (the public demo) drops the promise of a reply.
+    const kept = !(isRecord(body) && body.kept === false);
+    if (response.ok && reference !== undefined) showTicket(form, state, { reference, kept });
     else handleFailure(form, state, response.status, body);
   } catch {
     resetHumanCheck(state);
@@ -409,18 +446,35 @@ function routeText(places: readonly string[]): string | undefined {
   );
 }
 
-function showTicket(form: HTMLFormElement, state: State, reference: string): void {
+interface Received {
+  readonly reference: string;
+  /** False on the public demo, which keeps nothing (ADR-0024). */
+  readonly kept: boolean;
+}
+
+function fillTicket(done: HTMLElement, received: Received): void {
+  const stops = routeText(pickedPlaces());
+  const texts: readonly (readonly [string, string])[] = [
+    ['[data-ticket-kicker]', received.kept ? copy.ticket.kicker : copy.ticket.demoKicker],
+    [
+      '[data-ticket-title]',
+      stops === undefined ? copy.ticket.flexibleHeading : copy.ticket.heading,
+    ],
+    ['[data-ticket-stops]', stops ?? ''],
+    ['[data-ticket-message]', received.kept ? copy.ticket.sent : copy.ticket.notKept],
+    ['[data-ticket-reference]', received.reference],
+  ];
+  for (const [selector, text] of texts) {
+    const element = done.querySelector(selector);
+    if (element !== null) element.textContent = text;
+  }
+}
+
+function showTicket(form: HTMLFormElement, state: State, received: Received): void {
   const done = document.querySelector<HTMLElement>('[data-done]');
   const ticket = document.querySelector<HTMLElement>('[data-ticket]');
   if (done === null || ticket === null) return;
-  const stops = routeText(pickedPlaces());
-  const title = done.querySelector('[data-ticket-title]');
-  if (title !== null)
-    title.textContent = stops === undefined ? copy.ticket.flexibleHeading : copy.ticket.heading;
-  const stopsLine = done.querySelector('[data-ticket-stops]');
-  if (stopsLine !== null) stopsLine.textContent = stops ?? '';
-  const code = done.querySelector('[data-ticket-reference]');
-  if (code !== null) code.textContent = reference;
+  fillTicket(done, received);
   setStatus(form);
   form.hidden = true;
   ticket.classList.remove('is-torn');
@@ -458,6 +512,7 @@ function startAgain(form: HTMLFormElement, state: State): void {
   clearErrors(form);
   syncDateKind(form);
   syncPlaces(form);
+  syncPhonePreview(form);
   form.hidden = false;
   const done = document.querySelector<HTMLElement>('[data-done]');
   if (done !== null) done.hidden = true;
@@ -495,6 +550,30 @@ function wireSteps(form: HTMLFormElement, state: State): void {
   });
 }
 
+/**
+ * Keeps the derived parts of the form in step with what the visitor types. Any edit also makes
+ * it a different enquiry, so a resend after a lost reply is never mistaken for a repeat of the
+ * earlier answers; a double click, with no edit between, still counts once.
+ */
+function watchEdits(form: HTMLFormElement, state: State): void {
+  const freshKey = (): void => {
+    state.idempotencyKey = crypto.randomUUID();
+  };
+  form.addEventListener('input', () => {
+    freshKey();
+    syncPhonePreview(form);
+  });
+  form.addEventListener('change', () => {
+    freshKey();
+    syncDateKind(form);
+  });
+  document.addEventListener('change', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || event.target.name !== 'place') return;
+    freshKey();
+    syncPlaces(form);
+  });
+}
+
 export function initEnquiryForm(): void {
   const form = document.querySelector<HTMLFormElement>('[data-enquiry-form]');
   if (form === null) return;
@@ -512,21 +591,7 @@ export function initEnquiryForm(): void {
   form.addEventListener('focusin', () => {
     state.firstTouch ??= performance.now();
   });
-  // Any edit makes it a different enquiry, so a resend after a lost reply is never mistaken for a
-  // repeat of the earlier answers. A double click, with no edit between, still counts once.
-  const freshKey = (): void => {
-    state.idempotencyKey = crypto.randomUUID();
-  };
-  form.addEventListener('input', freshKey);
-  form.addEventListener('change', () => {
-    freshKey();
-    syncDateKind(form);
-  });
-  document.addEventListener('change', (event) => {
-    if (!(event.target instanceof HTMLInputElement) || event.target.name !== 'place') return;
-    freshKey();
-    syncPlaces(form);
-  });
+  watchEdits(form, state);
   wireSteps(form, state);
   document.querySelector('[data-copy-reference]')?.addEventListener('click', copyReference);
   document.querySelector('[data-again]')?.addEventListener('click', () => {

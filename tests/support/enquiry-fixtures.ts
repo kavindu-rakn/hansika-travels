@@ -1,10 +1,10 @@
 import type { EnquiryDraft } from '../../src/domain/enquiry/enquiry';
-import { PLACE_IDS } from '../../src/domain/journey/places';
+import { offeredPlaces } from '../../places.config';
 
 /** 29 November 2026, 10:00 UTC: "now" for every enquiry test. */
 export const NOW = Date.UTC(2026, 10, 29, 10);
 
-export const KNOWN_PLACES = PLACE_IDS;
+export const KNOWN_PLACES: ReadonlySet<string> = new Set(offeredPlaces.map((place) => place.id));
 
 /** A draft that passes every rule. Tests change one thing at a time. */
 export function validDraft(overrides: Partial<EnquiryDraft> = {}): EnquiryDraft {

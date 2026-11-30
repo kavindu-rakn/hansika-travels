@@ -53,8 +53,8 @@ function parseBody(text: string): unknown {
 /** Maps the use case's outcome to a response. Messages are codes; the page words them (§8). */
 export function toResponse(result: Result<EnquiryReceived, SubmitEnquiryError>): Response {
   if (result.ok) {
-    const { reference, repeat } = result.value;
-    return json(repeat ? 200 : 201, { reference, repeat });
+    const { reference, repeat, kept } = result.value;
+    return json(repeat ? 200 : 201, { reference, repeat, kept });
   }
   const error = result.error;
   switch (error.code) {

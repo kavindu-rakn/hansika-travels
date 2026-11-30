@@ -22,6 +22,14 @@ const copy = siteCopy.planner;
     <div class="panel">
       <fieldset>
         <legend>{copy.placesLegend}</legend>
+        <div class="bulk" data-needs-script hidden>
+          <button type="button" class="link" data-select-all>
+            {copy.selectAll}
+          </button>
+          <button type="button" class="link" data-clear-all>
+            {copy.clearAll}
+          </button>
+        </div>
         <div class="places">
           {PLACES.map((place) => (
             <label class="place">
@@ -132,6 +140,34 @@ const copy = siteCopy.planner;
     padding: 0;
     margin-bottom: 0.5rem;
     font-weight: 700;
+  }
+
+  .bulk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .bulk[hidden] {
+    display: none;
+  }
+
+  .link {
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-blue);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .link:hover {
+    color: var(--color-deep-blue);
   }
 
   .places {

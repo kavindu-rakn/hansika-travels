@@ -6,6 +6,7 @@
     "integrations/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",
-    "brand.config.ts"
+    "brand.config.ts",
+    "places.config.ts"
   ]
 }

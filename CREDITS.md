@@ -15,8 +15,16 @@ one, here and in `src/ui/content/hero-slides.ts`.
   (`src/ui/map/island.ts`). Before launch it will be replaced by a simplified Natural Earth outline
   (public domain); record the dataset, version and URL here when it is.
 - **Road corridors and place positions:** a coarse sketch drawn for this project
-  (`src/ui/map/roads.ts`, `src/ui/map/places.ts`). Approximate town coordinates, used only to draw
-  the rough shape of a trip.
+  (`src/ui/map/roads.ts`; the places offered are listed in `places.config.ts`). Approximate town
+  coordinates and rough corridor paces, used only to draw the rough shape of a trip.
+
+## Phone data
+
+- **International calling codes and national prefixes** (`src/ui/content/calling-codes.ts`):
+  generated from the metadata of Google's [libphonenumber](https://github.com/google/libphonenumber),
+  release v9.0.43, `resources/PhoneNumberMetadata.xml`, under the Apache License 2.0, by
+  `scripts/generate-calling-codes.ts`. Country names come from Unicode CLDR, through the JavaScript
+  `Intl` API when the page is built.
 
 ## Fonts
 

@@ -24,7 +24,7 @@
     "test:coverage": "vitest run --coverage",
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "test:e2e": "playwright test",
-    "arch": "depcruise src brand.config.ts --config .dependency-cruiser.cjs",
+    "arch": "depcruise src brand.config.ts places.config.ts --config .dependency-cruiser.cjs",
     "knip": "knip",
     "placeholders": "node scripts/list-placeholders.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm arch && pnpm knip && pnpm test:coverage && pnpm test:workers && pnpm build",

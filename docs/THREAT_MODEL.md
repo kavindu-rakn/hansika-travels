@@ -1,6 +1,6 @@
 # Threat model
 
-**Status:** draft v0.2 (Phase 1, slice 1b, 2026-11-29). Update whenever the attack surface changes
+**Status:** draft v0.4 (Phase 1, slice 1b, 2026-11-30). Update whenever the attack surface changes
 (`AGENTS.md` §11.1). Method: STRIDE per data flow. Status values: **done** (implemented and tested),
 **planned (Phase N)**, **accepted** (residual risk, with reason).
 
@@ -126,9 +126,12 @@ injection (if export is added) · race conditions.
   plan, and watch for it once the admin shows daily counts (Phase 2).
 - **Rate-limit windows are not pruned yet.** Rows are tiny and only written after a solved token, but
   they accumulate. The scheduled clean-up arrives with the retention job (Phase 2).
-- **The public demo would store real personal data.** Visitors may type real details into the demo.
-  How demo enquiries are handled (a "use made-up details" notice, a daily purge, or not storing them)
-  is the builder's decision before the first deploy.
+- **The public demo keeps no enquiries (ADR-0024).** With `DEMO_MODE=true`, enquiries pass every
+  check (validation, Turnstile, rate limits) and are then dropped; the form says so before anyone
+  types, and the ticket says nothing was sent. Only the hashed rate-limit counters are written. The
+  remaining risk is the opposite mistake: an owner's fork deployed with `DEMO_MODE` still on would
+  drop real enquiries. It shows at once (the demo banner, and a ticket saying nothing was sent), and
+  `docs/HANDOVER.md` makes `DEMO_MODE=false` a deploy step with a test enquiry to check it.
 - **Turnstile outage.** If siteverify cannot be reached, enquiries fail closed (503) and the form
   offers email. Nothing is lost, but nothing reaches D1 either.
 - **Retention is not automated yet.** The demo privacy text promises deletion 12 months after an
@@ -145,3 +148,6 @@ injection (if export is added) · race conditions.
 - 2026-11-30 · v0.3 · Fresh-context review of PR #5. D1 writes now need a solved token; capped
   counters; IPv6 per /64; Turnstile settings fail closed in production; bidi controls refused;
   corrected claims about the quota, hostnames and logs; new residual risks.
+- 2026-11-30 · v0.4 · The public demo keeps no enquiries (ADR-0024). Places come from
+  `places.config.ts`, still checked server side; the phone field's country picker changes only
+  how the client builds the number, which the server still validates (ADR-0026).

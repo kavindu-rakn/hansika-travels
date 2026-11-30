@@ -368,3 +368,75 @@ removes the vulnerable version, and an allowlist of one exact value, hide nothin
 **Revisit.** Remove the override when a stable drizzle-kit drops `@esbuild-kit` (1.0 is in release
 candidates). Switch `.gitleaks.toml` to `[[allowlists]]` when gitleaks-action runs gitleaks 8.25 or
 newer.
+
+## ADR-0024 · The public demo keeps no enquiries (2026-11-30)
+
+**Decision.** With `DEMO_MODE=true`, `createContainer` wires a `demoEnquiryRepository` (a Null
+Object) instead of the D1 one. Enquiries pass every check as on the real site (validation,
+Turnstile, rate limits), then the repository answers `not_kept` and keeps nothing. The use case
+returns `kept: false`, the endpoint passes it on, and the page says so twice: under the consent box
+("This is the demo, so nothing you send here is saved or read by anyone") and on the ticket ("Demo
+ticket … nothing was sent or saved and nobody will be in touch"). Only the hashed rate-limit counters
+are written.
+**Why.** The builder chose this over storing demo enquiries behind a "use made-up details" notice
+with a daily purge. A notice does not stop people typing real details, and the public demo admin
+(Phase 5) would then show strangers' details to anyone. A scheduled delete job in code the owner
+forks could also wipe real enquiries if a flag were set wrong, quietly. Keeping nothing is the
+strongest form of data minimisation (`AGENTS.md` §11.8), and the demo's privacy text is simply true.
+**Trade-off.** The live demo does not exercise the D1 save; the contract tests run it against real
+D1 in workerd, and the owner's fork runs it in production. The opposite mistake, a fork left in demo
+mode, shows at once (banner and ticket), and `docs/HANDOVER.md` checks it with a test enquiry.
+**Supersedes** the "not done yet" note on demo data in ADR-0021.
+
+## ADR-0025 · Places in one file, and routes a driver would pick (2026-11-30)
+
+**Decision.**
+
+- **`places.config.ts`** (next to `brand.config.ts`) lists the places offered on the map: id, name
+  and which side the label sits. Each id names a town on the road sketch, which gives the pin its
+  position, so coordinates are written once. The server checks enquiries against the same list. Unit
+  tests fail on an id that is not on the sketch, a duplicate, a name that would run into another
+  label or pin, or a drawn trip that leaves the island. The domain may not import it
+  (dependency-cruiser). From Phase 2 the admin will edit this list, choosing from the towns on the
+  sketch; the map will then render on demand with edge caching instead of at build time.
+- **"Select all" and "Clear all"** above the list. They stay enabled, because disabling the button
+  that has focus would drop a keyboard user's place; the live count announces the result.
+- **Corridor pace.** Each corridor is `expressway` (0.5), `main` (1) or `hill` (1.6): a rough
+  multiplier on its length, used only to choose routes and never shown as a time. Marked so far: the
+  airport expressway (E03), the Southern Expressway (E01) from Colombo to Galle and from Matara to
+  Hambantota, and the winding roads between Kandy, Nuwara Eliya, Ella and Wellawaya. Kilometres
+  stay real distances.
+- **Order.** Held–Karp dynamic programming finds the exact best order for up to 13 stops (all of
+  today's places take about 10 ms); a heuristic (nearest neighbour, then 2-opt) runs above that. It
+  minimises driving effort, with the drive back to the airport counted one and a half times (guests
+  fly home that day), and it never drives past a stop to come back for it later: that rule is part of
+  the search, not a fix afterwards, so the result stays exact.
+- **There and back.** A road the trip drives twice is drawn twice, side by side, the second pass on
+  its own left (Sri Lanka drives on the left), or on its right where the left would be the sea.
+
+**Why.** The builder found the drawn route questionable. With every place picked, the old shortest
+loop went south first and ended with a 330 km drive from Jaffna to the airport, and roads driven
+twice were drawn on top of each other. Without paces, the sketch also sent airport → Yala through
+Kandy, Nuwara Eliya and Ella, a drive no local would choose. Now every place at once runs clockwise
+from Anuradhapura and ends at Colombo, 28 km from the airport, for the same 1,446 km.
+**Revisit** the paces and the last-leg weight with the owner, who knows the roads; both are single
+constants (`PACE_FACTOR`, `LAST_LEG_WEIGHT`). The Central Expressway is not marked yet.
+
+## ADR-0026 · The phone field has a searchable country list (2026-11-30)
+
+**Decision.** The phone field becomes a small group: **Country**, a text input with a native
+`<datalist>` of every region as "Sri Lanka (+94)", then **Number**. The list is generated from
+Google's libphonenumber metadata at a pinned release at least two weeks old (v9.0.43) by
+`scripts/generate-calling-codes.ts`, which also records each region's national prefix (the UK's
+0, Russia's 8). The client turns country plus number into one international number, dropping the
+national prefix, and shows it ("We'll use +94 771234567") so a wrong country or a stray digit is
+easy to spot. A number typed or autofilled with + or 00 is used as it is. The server is unchanged:
+it still requires E.164.
+**Why.** Tourists rarely think in E.164, and "Include your country code, starting with +" made them
+do the work. A native `<datalist>` gives type-to-filter over 245 regions with no widget code, works
+with the keyboard and screen readers, and needs no dependency. The data is sourced, not typed from
+memory (`AGENTS.md` §2.6), and the national prefixes come with it: Italy, for example, has none, so
+its leading 0 correctly stays.
+**Placement.** The hint sits above the inputs, so the datalist's pop-up never covers it. `Number`
+keeps `autocomplete="tel"`, so autofill still fills one full international number, and `Country`
+takes `tel-country-code`.

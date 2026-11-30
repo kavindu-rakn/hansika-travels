@@ -24,7 +24,7 @@ function post(body: BodyInit, contentType = 'application/json'): Request {
   });
 }
 
-function endpoint(outcome: Outcome = ok({ reference: 'HT-ACDEFG', repeat: false })) {
+function endpoint(outcome: Outcome = ok({ reference: 'HT-ACDEFG', repeat: false, kept: true })) {
   const commands: SubmitEnquiryCommand[] = [];
   const logger = spyLogger();
   const deps = {
@@ -43,7 +43,7 @@ describe('handleEnquiryPost', () => {
     const { deps, commands } = endpoint();
     const response = await handleEnquiryPost(post(JSON.stringify(validRequestBody())), deps);
     expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ reference: 'HT-ACDEFG', repeat: false });
+    expect(await response.json()).toEqual({ reference: 'HT-ACDEFG', repeat: false, kept: true });
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({
       humanToken: 'XXXX.DUMMY.TOKEN.XXXX',
@@ -129,7 +129,8 @@ describe('handleEnquiryPost', () => {
 
 describe('toResponse', () => {
   const cases: [string, Outcome, number, Record<string, string>][] = [
-    ['a repeat', ok({ reference: 'HT-ACDEFG', repeat: true }), 200, {}],
+    ['a repeat', ok({ reference: 'HT-ACDEFG', repeat: true, kept: true }), 200, {}],
+    ['a demo submission', ok({ reference: 'HT-ACDEFG', repeat: false, kept: false }), 201, {}],
     [
       'a rate limit',
       err({ ...domainError('enquiry.rate_limited', 'x'), retryAfterSeconds: 42 }),

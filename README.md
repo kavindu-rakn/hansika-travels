@@ -7,7 +7,8 @@ placeholders; the agency's real version lives in a private fork.
 **Status:** Phase 1 in progress. The home page has the round-two design (`docs/DESIGN.md`): a photo
 slideshow (drawn stand-ins for now), an island map where you pick places and draw a rough round
 trip, and a three-step trip enquiry that saves to D1 and hands back a reference on a torn ticket.
-The first deploy comes next.
+The public demo keeps no enquiries (ADR-0024); the places on the map are listed in
+`places.config.ts`. The first deploy comes next.
 
 ## Stack
 

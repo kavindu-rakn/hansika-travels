@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
-const SCANNED = ['src', 'public', 'drizzle', 'seeds', 'brand.config.ts'];
+const SCANNED = ['src', 'public', 'drizzle', 'seeds', 'brand.config.ts', 'places.config.ts'];
 const TEXT_FILE = /\.(astro|ts|tsx|js|mjs|json|jsonc|md|mdx|css|svg|sql|yaml|yml)$/;
 const MARKER = /PLACEHOLDER|isPlaceholder:\s*true/;
 
