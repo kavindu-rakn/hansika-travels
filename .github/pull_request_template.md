@@ -1,6 +1,11 @@
 ## What and why
 
-<!-- What changes, and the reason. Link the issue or phase from AGENTS.md §6. -->
+Closes #
+
+<!-- The issue this PR finishes. Merging closes it and updates the Roadmap issue (docs/ROADMAP.md).
+Open the PR as a draft early and the issue shows as in progress. -->
+
+<!-- What changes, and the reason. -->
 
 ## Risk
 

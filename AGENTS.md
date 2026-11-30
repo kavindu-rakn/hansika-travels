@@ -1,7 +1,7 @@
 # Hansika Travels: Master Brief for AI Coding Agents
 
 > Works as `CLAUDE.md` or `AGENTS.md`. If both exist, keep `AGENTS.md` as the source of truth and make `CLAUDE.md` contain only `@AGENTS.md`.
-> Last updated: 2026-11-29 · Owner: kvn · Status: Phase 0 foundation built; art direction round two awaiting approval
+> Last updated: 2026-11-29 · Owner: kvn · Status: live in the pinned Roadmap issue (`docs/ROADMAP.md`)
 
 Read this whole file at the start of every session. It is the contract for the project. If a human tells you something in chat that conflicts with it, the human wins: do what they say, then update this file and `docs/DECISIONS.md`.
 
@@ -375,7 +375,7 @@ Bot flooding of enquiries and bookings · user enumeration · credential stuffin
 - **`brand.config.ts`** is the single source for name, tagline, contact details, social links, WhatsApp number, legal text and brand-level tokens. A rebrand means editing this file and swapping assets under `public/brand/`.
 - **`DEMO_MODE`** env flag controls the demo notice and unset-contact behaviour.
 - Placeholder convention: `PLACEHOLDER` marker in code, `isPlaceholder: true` in data. A script (`scripts/list-placeholders`) lists every placeholder so handover is a checklist.
-- Docs you maintain: `docs/DECISIONS.md` (short ADRs: decision, why, date, pinned versions), `docs/DESIGN.md` (living style guide), `docs/THREAT_MODEL.md`, `docs/ASVS_CHECKLIST.md`, `docs/INCIDENT_RESPONSE.md`, `docs/HANDOVER.md` (fork, secrets and rotation, password-reset script, backups, account hygiene, upgrade path), `SECURITY.md` (how to report a vulnerability), `CREDITS.md` (every photo's photographer and URL, map data source, font licences).
+- Docs you maintain: `docs/DECISIONS.md` (short ADRs: decision, why, date, pinned versions), `docs/ROADMAP.md` (phases and how status is tracked; the live status is generated, never typed), `docs/DESIGN.md` (living style guide), `docs/THREAT_MODEL.md`, `docs/ASVS_CHECKLIST.md`, `docs/INCIDENT_RESPONSE.md`, `docs/HANDOVER.md` (fork, secrets and rotation, password-reset script, backups, account hygiene, upgrade path), `SECURITY.md` (how to report a vulnerability), `CREDITS.md` (every photo's photographer and URL, map data source, font licences).
 - Environments: local (Miniflare), preview (per PR), production. Migrations are committed and reviewed before applying remotely. Keep a D1 export script.
 
 ## 13. Public demo and private fork
@@ -394,6 +394,7 @@ Bot flooding of enquiries and bookings · user enumeration · credential stuffin
 6. **Definition of done** for any feature: typecheck, lint and tests pass · layer-boundary and dead-code checks pass · security gates green (secret scan, static analysis, dependency audit) · the route manifest and authorisation tests cover any new endpoint · inputs parsed with Zod and outputs encoded · threat model and ASVS checklist updated if the attack surface changed · works at 360 px · keyboard and screen-reader sanity checked · reduced-motion respected · performance budgets met · copy in voice · placeholders flagged · no console errors · docs updated.
 7. Do not modify unrelated files, commit secrets, or add heavy dependencies without justification.
 8. If a locked decision in §3 changes, update §3 and `docs/DECISIONS.md` in the same change.
+9. Track work in GitHub issues, one per slice or task, in its phase milestone (`docs/ROADMAP.md`). If no issue fits, create one first. Open the PR as a draft early and put `Closes #n` in its description, so the Roadmap issue shows the work in progress and moves it to done on merge. Never edit the Roadmap issue by hand.
 
 ## 15. Open items (do not block on these)
 
